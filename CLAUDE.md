@@ -17,7 +17,7 @@ The goal is understanding every line, not finishing fast.
 - Full-word variable names: `short_average`, not `sma`.
 - A one-sentence comment above every function.
 - Only these libraries: `requests`, `python-dotenv`, `matplotlib`, and Python's built-ins.
-- Keep `trading_bot.py` as one file.
+- Each file does one job: `prices.py` (data), `broker.py` (Trading 212 only), `stats.py` (maths), and one file per strategy. Don't add files beyond the layout in `SPEC.md`.
 
 ## Security
 

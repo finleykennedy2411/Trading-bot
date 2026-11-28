@@ -48,9 +48,10 @@ It prints the results and saves `chart.png` and `trades.csv`.
 
 | File | What it is |
 |---|---|
-| `trading_bot.py` | The whole program, about 240 lines |
+| `trading_bot.py` | The crossover bot: strategy, backtest, chart and results |
+| `prices.py` | `get_prices` and `keep_prices_from`, shared by all the bots |
 | `.env` | Your API key. Never share it, never commit it. Already in `.gitignore`. |
-| `prices_AAPL.json` | Downloaded weekly prices, saved so repeat runs don't use up your free API calls. Delete it to download fresh ones. |
+| `prices_AAPL_weekly.json` | Downloaded weekly prices, saved so repeat runs don't use up your free API calls. Delete it to download fresh ones. |
 | `trades.csv` | Every buy and sell the strategy made |
 | `chart.png` | Price, both averages, and green/red triangles for each trade |
 

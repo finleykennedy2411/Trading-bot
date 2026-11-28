@@ -11,15 +11,12 @@
 #  No real money is used anywhere in this program.
 # ============================================================
 
-import os
-import json
 import csv
 import datetime
-import requests
 import matplotlib
 matplotlib.use("Agg")          # draw charts to a file, not a window
 import matplotlib.pyplot as plt
-from dotenv import load_dotenv
+from prices import get_prices, keep_prices_from
 
 # ---------- SETTINGS (change these to experiment) ----------
 TICKER = "AAPL"          # the company to trade
@@ -28,66 +25,6 @@ SHORT_WEEKS = 10         # the "fast" moving average
 LONG_WEEKS = 40          # the "slow" moving average
 START_DATE = "2010-01-01"   # ignore prices before this date
 # -----------------------------------------------------------
-
-
-# Downloads weekly closing prices (adjusted for stock splits) from Alpha Vantage.
-# Saves them to a file so we don't use up our 25 free calls a day.
-def get_prices(ticker):
-    cache_file = "prices_" + ticker + ".json"
-
-    # If there is a saved file, reuse it. Delete the file to download fresh prices.
-    if os.path.exists(cache_file):
-        print("Using saved prices from", cache_file)
-        with open(cache_file) as file:
-            saved = json.load(file)
-        return saved["dates"], saved["prices"]
-
-    print("Downloading prices for", ticker, "...")
-    load_dotenv()                                # reads the .env file
-    api_key = os.getenv("ALPHA_VANTAGE_KEY")     # never printed, never shared
-    if api_key is None:
-        print("ERROR: no API key found. Put ALPHA_VANTAGE_KEY=yourkey in a file called .env")
-        exit()
-
-    url = "https://www.alphavantage.co/query"
-    parameters = {
-        "function": "TIME_SERIES_WEEKLY_ADJUSTED",
-        "symbol": ticker,
-        "apikey": api_key,
-    }
-    response = requests.get(url, params=parameters)
-    data = response.json()
-
-    if "Weekly Adjusted Time Series" not in data:
-        print("ERROR: the API did not return prices. It said:")
-        print(data)
-        exit()
-
-    weekly = data["Weekly Adjusted Time Series"]
-
-    # The API gives newest first. We want oldest first, so sort the dates.
-    dates = []
-    prices = []
-    for date_text in sorted(weekly):
-        dates.append(date_text)
-        prices.append(float(weekly[date_text]["5. adjusted close"]))
-
-    # Save for next time.
-    with open(cache_file, "w") as file:
-        json.dump({"dates": dates, "prices": prices}, file)
-
-    return dates, prices
-
-
-# Returns only the dates and prices that are on or after start_date.
-def keep_prices_from(dates, prices, start_date):
-    kept_dates = []
-    kept_prices = []
-    for position in range(len(dates)):
-        if dates[position] >= start_date:
-            kept_dates.append(dates[position])
-            kept_prices.append(prices[position])
-    return kept_dates, kept_prices
 
 
 # Removes the last week if it has not finished yet (a finished week ends on a Friday).
@@ -214,7 +151,7 @@ def draw_chart(dates, prices, trades):
 
 # Ties everything together and prints the results.
 def main():
-    dates, prices = get_prices(TICKER)
+    dates, prices = get_prices(TICKER, "weekly")
     dates, prices = keep_prices_from(dates, prices, START_DATE)
     dates, prices = remove_unfinished_week(dates, prices)
     print("Using", len(prices), "weeks of prices from", dates[0], "to", dates[-1])
