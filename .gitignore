@@ -1,0 +1,5 @@
+.env
+prices_*.json
+trades*.csv
+chart*.png
+__pycache__/
