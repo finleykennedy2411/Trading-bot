@@ -17,6 +17,7 @@ import matplotlib
 matplotlib.use("Agg")          # draw charts to a file, not a window
 import matplotlib.pyplot as plt
 from prices import get_prices, keep_prices_from
+from policy import shares_allowed, stop_loss_hit
 
 # ---------- SETTINGS (change these to experiment) ----------
 TICKER = "AAPL"          # the company to trade
@@ -54,11 +55,14 @@ def decide_action(short_last_week, long_last_week, short_this_week, long_this_we
 
 
 # Runs the strategy over every week of price history with pretend money.
-# Returns the trades made, the final value, and the buy-and-hold value.
+# Returns the trades made, the final value, the buy-and-hold value, and the value at the end of every week.
 def run_backtest(dates, prices):
     cash = STARTING_CASH
     shares = 0
+    buy_price = 0            # the price we paid for the shares we hold (used by the stop-loss)
     trades = []
+    value_dates = []         # the date of each week the strategy ran
+    weekly_values = []       # what the cash and shares were worth at the end of that week
 
     # We need LONG_WEEKS of history before the first decision,
     # and one extra week so we have a "last week" to compare with.
@@ -76,16 +80,33 @@ def run_backtest(dates, prices):
         action = decide_action(short_last_week, long_last_week, short_this_week, long_this_week)
         price_this_week = prices[week]
 
-        if action == "BUY" and cash >= price_this_week:
-            shares_to_buy = int(cash // price_this_week)      # whole shares only
-            cash = cash - shares_to_buy * price_this_week
-            shares = shares + shares_to_buy
-            trades.append([dates[week], "BUY", shares_to_buy, price_this_week, round(cash, 2)])
+        # Safety rule: sell if the price has fallen too far below what we paid.
+        if shares > 0 and stop_loss_hit(buy_price, price_this_week):
+            cash = cash + shares * price_this_week
+            trades.append([dates[week], "STOP", shares, price_this_week, round(cash, 2)])
+            shares = 0
+            action = "HOLD"          # no other trade this week
+
+        if action == "BUY":
+            portfolio_value = cash + shares * price_this_week
+            positions_held = 0
+            if shares > 0:
+                positions_held = 1
+            shares_to_buy = shares_allowed(price_this_week, cash, portfolio_value, positions_held)
+            if shares_to_buy > 0:
+                cash = cash - shares_to_buy * price_this_week
+                shares = shares + shares_to_buy
+                buy_price = price_this_week
+                trades.append([dates[week], "BUY", shares_to_buy, price_this_week, round(cash, 2)])
 
         if action == "SELL" and shares > 0:
             cash = cash + shares * price_this_week
             trades.append([dates[week], "SELL", shares, price_this_week, round(cash, 2)])
             shares = 0
+
+        # Record what everything is worth at the end of this week.
+        value_dates.append(dates[week])
+        weekly_values.append(cash + shares * price_this_week)
 
     final_price = prices[-1]
     strategy_value = cash + shares * final_price
@@ -96,7 +117,58 @@ def run_backtest(dates, prices):
     hold_leftover = STARTING_CASH - hold_shares * start_price
     hold_value = hold_leftover + hold_shares * final_price
 
-    return trades, strategy_value, hold_value
+    return trades, strategy_value, hold_value, value_dates, weekly_values
+
+
+# Returns the percentage change from weeks_back weeks ago to the newest value in the list.
+def percent_change(values, weeks_back):
+    newest = values[-1]
+    older = values[-1 - weeks_back]
+    return (newest / older - 1) * 100
+
+
+# Prints the strategy's % change next to the S&P 500's for the last week, month, year and the whole test.
+def compare_with_market(value_dates, weekly_values):
+    # SPY is a fund that copies the S&P 500, so its price moves with the index.
+    market_dates, market_prices = get_prices("SPY", "weekly")
+
+    # Put SPY's prices in a dictionary so we can look one up by its date.
+    market_price_on = {}
+    for position in range(len(market_dates)):
+        market_price_on[market_dates[position]] = market_prices[position]
+
+    # Get SPY's price on exactly the same weeks as the strategy.
+    market_values = []
+    for date_text in value_dates:
+        if date_text not in market_price_on:
+            print("ERROR: no S&P 500 price for", date_text)
+            exit()
+        market_values.append(market_price_on[date_text])
+
+    # Each period is [name, how many weeks back].
+    periods = [
+        ["Last week", 1],
+        ["Last month (4 weeks)", 4],
+        ["Last year (52 weeks)", 52],
+        ["Whole test", len(weekly_values) - 1],
+    ]
+
+    print()
+    print("=== STRATEGY vs S&P 500, up to", value_dates[-1], "===")
+    print("Period".ljust(22) + "Strategy".rjust(10) + "S&P 500".rjust(10) + "Difference".rjust(12))
+    for period in periods:
+        name = period[0]
+        weeks_back = period[1]
+        strategy_percent = percent_change(weekly_values, weeks_back)
+        market_percent = percent_change(market_values, weeks_back)
+        difference = strategy_percent - market_percent
+
+        line = name.ljust(22)
+        line = line + (str(round(strategy_percent, 1)) + "%").rjust(10)
+        line = line + (str(round(market_percent, 1)) + "%").rjust(10)
+        line = line + (str(round(difference, 1)) + "%").rjust(12)
+        print(line)
+    print("(Whole test starts on " + value_dates[0] + ".)")
 
 
 # Writes every trade to trades.csv so you can open it in Excel.
@@ -131,7 +203,7 @@ def draw_chart(dates, prices, trades):
     plt.plot(real_dates, short_averages, label=str(SHORT_WEEKS) + "-week average", color="blue")
     plt.plot(real_dates, long_averages, label=str(LONG_WEEKS) + "-week average", color="orange")
 
-    # One triangle for each trade: green pointing up for BUY, red pointing down for SELL.
+    # One triangle for each trade: green pointing up for BUY, red pointing down for SELL or STOP.
     for trade in trades:
         trade_date = datetime.date.fromisoformat(trade[0])
         if trade[1] == "BUY":
@@ -157,7 +229,7 @@ def main():
     print("Using", len(prices), "weeks of prices from", dates[0], "to", dates[-1])
     print()
 
-    trades, strategy_value, hold_value = run_backtest(dates, prices)
+    trades, strategy_value, hold_value, value_dates, weekly_values = run_backtest(dates, prices)
     save_trades(trades)
     draw_chart(dates, prices, trades)
 
@@ -178,6 +250,8 @@ def main():
         print("The strategy BEAT buy-and-hold.")
     else:
         print("The strategy LOST to buy-and-hold. (This is normal — most simple strategies do.)")
+
+    compare_with_market(value_dates, weekly_values)
 
 
 main()

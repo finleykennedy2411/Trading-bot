@@ -78,6 +78,24 @@ Move `get_prices` and `keep_prices_from` out of `trading_bot.py` into `prices.py
 
 **Done when:** `python momentum_bot.py` prints this month's 5 picks.
 
+### Step 2b — Trade policy (position sizing)
+
+Added 29 Nov: the bot must never put all its money into one trade. New file `policy.py`, imported by both strategies and the live trader. The strategy decides *what*; the policy decides *how much* and *whether allowed*.
+
+| Setting | Value | Rule |
+|---|---|---|
+| `MAX_POSITION_PERCENT` | 20 | Never more than 20% of total portfolio value in one share |
+| `CASH_RESERVE_PERCENT` | 10 | Always keep at least 10% in cash |
+| `MAX_POSITIONS` | 5 | Never hold more than 5 different shares |
+| `STOP_LOSS_PERCENT` | 15 | Sell any share that falls 15% below its buy price, whatever the strategy says |
+| `MAX_TRADES_PER_RUN` | 10 | One run may never send more than 10 orders |
+
+Functions: `shares_allowed(price, cash, portfolio_value, positions_held)` → whole shares permitted (0 if at `MAX_POSITIONS`; otherwise the smaller of what 20% of portfolio buys and what the cash above the reserve buys). `stop_loss_hit(buy_price, current_price)` → True/False.
+
+Consequence for the crossover: a 20% cap on a single stock means 80% cash forever, so run the crossover across several companies (the five from v2) with each signal buying up to 20%. Expect the return to fall and the max drawdown to fall more — that's the point, and the scorecard is how you show it.
+
+**Done when:** both bots use `shares_allowed`, the crossover has a stop-loss, and before/after results are side by side.
+
 ### Step 3 — Live paper trading on Trading 212 ← the exciting one
 
 **Account facts:** Trading 212 accounts are 18+, so this runs on a parent's account with **Practice mode** on. API keys are generated inside the Trading 212 app and need the `orders:execute` scope. Store as `T212_KEY` and `T212_SECRET` in `.env`.
@@ -139,6 +157,7 @@ trading-bot/
   .env                 <- Alpha Vantage key + Trading 212 key/secret. NEVER committed.
   prices.py            <- get_prices(ticker, interval), keep_prices_from
   momentum_bot.py      <- settings, calculate_momentum, rank_shares, choose_portfolio
+  policy.py            <- position-sizing rules: shares_allowed, stop_loss_hit
   broker.py            <- get_cash, get_holdings, get_instruments, place_market_order
   live_trader.py       <- the monthly rebalance, with the safety checks
   stats.py             <- average, standard_deviation, sharpe_ratio, max_drawdown  (step 5)

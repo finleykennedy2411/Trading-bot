@@ -11,6 +11,7 @@
 
 import datetime
 from prices import get_prices, keep_prices_from
+from policy import shares_allowed
 
 # ---------- SETTINGS (change these to experiment) ----------
 TICKERS = [
@@ -21,6 +22,7 @@ TICKERS = [
 LOOKBACK_MONTHS = 12     # how far back the momentum score looks
 SKIP_MONTHS = 1          # ignore the most recent month
 TOP_N = 5                # how many shares to pick
+STARTING_CASH = 1000     # dollars of pretend cash used to work out how many shares to buy
 START_DATE = "2013-01-01"   # every company has prices from here, so the lists line up
 # -----------------------------------------------------------
 
@@ -70,14 +72,23 @@ def find_last_complete_month(dates):
     return last_position
 
 
-# Ranks the shares on the last complete month and returns the top TOP_N tickers.
-def choose_portfolio(all_prices, dates):
+# Ranks the shares on the last complete month and returns [ticker, shares_to_buy] for the top TOP_N.
+def choose_portfolio(all_prices, dates, cash):
     month = find_last_complete_month(dates)
     ranking = rank_shares(all_prices, month)
-    chosen_tickers = []
+
+    portfolio_value = cash        # nothing is held yet, so the portfolio is just the cash
+    positions_held = 0
+    chosen = []
     for position in range(TOP_N):
-        chosen_tickers.append(ranking[position][1])
-    return chosen_tickers
+        ticker = ranking[position][1]
+        price = all_prices[ticker][month]
+        shares_to_buy = shares_allowed(price, cash, portfolio_value, positions_held)
+        cash = cash - shares_to_buy * price
+        if shares_to_buy > 0:
+            positions_held = positions_held + 1
+        chosen.append([ticker, shares_to_buy])
+    return chosen
 
 
 # Prints every share's rank, ticker and score, with BUY next to the top TOP_N.
@@ -105,7 +116,13 @@ def main():
     print()
     print_ranking(all_prices, dates)
     print()
-    print("This month's picks:", choose_portfolio(all_prices, dates))
+    print("This month's picks, with $" + str(STARTING_CASH) + " and the policy limits:")
+    picks = choose_portfolio(all_prices, dates, STARTING_CASH)
+    for pick in picks:
+        if pick[1] == 0:
+            print("  ", pick[0].ljust(6), "0 shares (the policy does not allow any)")
+        else:
+            print("  ", pick[0].ljust(6), pick[1], "shares")
 
 
 main()
