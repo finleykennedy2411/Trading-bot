@@ -6,16 +6,18 @@
 #    2. Works out two moving averages (10-week and 40-week).
 #    3. Pretends to trade $1,000 using the "crossover" rule.
 #    4. Compares the result to just buying and holding.
-#    5. Draws a chart and saves it as chart.png.
+#    5. Draws a chart and saves it as crossover/chart.png.
 #
 #  No real money is used anywhere in this program.
 # ============================================================
 
 import csv
+import sys
 import datetime
 import matplotlib
 matplotlib.use("Agg")          # draw charts to a file, not a window
 import matplotlib.pyplot as plt
+sys.path.append(".")      # run this from the main folder, so Python can find prices.py and policy.py there
 from prices import get_prices, keep_prices_from
 from policy import shares_allowed, stop_loss_hit
 
@@ -171,9 +173,9 @@ def compare_with_market(value_dates, weekly_values):
     print("(Whole test starts on " + value_dates[0] + ".)")
 
 
-# Writes every trade to trades.csv so you can open it in Excel.
+# Writes every trade to crossover/trades.csv so you can open it in Excel.
 def save_trades(trades):
-    with open("trades.csv", "w", newline="") as file:
+    with open("crossover/trades.csv", "w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(["date", "action", "shares", "price", "cash_after"])
         for trade in trades:
@@ -217,8 +219,8 @@ def draw_chart(dates, prices, trades):
     plt.legend()
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
-    plt.savefig("chart.png")
-    print("Chart saved as chart.png")
+    plt.savefig("crossover/chart.png")
+    print("Chart saved as crossover/chart.png")
 
 
 # Ties everything together and prints the results.

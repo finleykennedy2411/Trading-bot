@@ -153,18 +153,24 @@ Experiment on 2014–2020 only (6 vs 12 month lookback, top 3 vs top 5). Pick on
 ## 5. Files
 
 ```
-trading-bot/
+trading-bot/             <- ALWAYS run the bots from here, e.g. python crossover/trading_bot.py
   .env                 <- Alpha Vantage key + Trading 212 key/secret. NEVER committed.
-  prices.py            <- get_prices(ticker, interval), keep_prices_from
-  momentum_bot.py      <- settings, calculate_momentum, rank_shares, choose_portfolio
-  policy.py            <- position-sizing rules: shares_allowed, stop_loss_hit
-  broker.py            <- get_cash, get_holdings, get_instruments, place_market_order
-  live_trader.py       <- the monthly rebalance, with the safety checks
-  stats.py             <- average, standard_deviation, sharpe_ratio, max_drawdown  (step 5)
-  trading_bot.py       <- the crossover bot (v2), importing from prices.py
-  live_log.csv         <- every order ever sent (fine to commit — no secrets in it)
+  prices.py            <- get_prices(ticker, interval), keep_prices_from   (shared)
+  policy.py            <- position-sizing rules: shares_allowed, stop_loss_hit   (shared)
+  broker.py            <- get_cash, get_holdings, get_instruments, place_market_order   (shared)
+  stats.py             <- average, standard_deviation, sharpe_ratio, max_drawdown  (step 5, shared)
   prices_*.json        <- cached prices (in .gitignore)
+  crossover/
+    trading_bot.py     <- the crossover bot (v2), importing from prices.py and policy.py
+    chart.png, trades.csv   <- its results (in .gitignore)
+  momentum/
+    momentum_bot.py    <- settings, calculate_momentum, rank_shares, choose_portfolio
+    live_trader.py     <- the monthly rebalance, with the safety checks (step 3)
+    live_log.csv       <- every order ever sent (fine to commit — no secrets in it)
+    momentum_chart.png <- the backtest chart (step 4)
 ```
+
+Each bot starts with `sys.path.append(".")` so Python can find the shared files in the main folder. That only works when the bot is run from the main folder.
 
 Each file does one job. `broker.py` is the only one that knows about Trading 212, so swapping brokers means changing one file — that's the "separation of concerns" idea from the mentors' call.
 

@@ -9,7 +9,10 @@
 #  It does not trade yet.
 # ============================================================
 
+import sys
 import datetime
+
+sys.path.append(".")      # run this from the main folder, so Python can find prices.py and policy.py there
 from prices import get_prices, keep_prices_from
 from policy import shares_allowed
 

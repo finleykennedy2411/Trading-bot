@@ -7,7 +7,7 @@ buying the shares and holding them.
 
 No real money is involved anywhere.
 
-![chart](chart.png)
+![chart](crossover/chart.png)
 
 ## The strategy: moving average crossover
 
@@ -16,8 +16,9 @@ No real money is involved anywhere.
 
 | What happened | Action |
 |---|---|
-| Fast line crosses **above** the slow line | BUY as many whole shares as the cash allows |
+| Fast line crosses **above** the slow line | BUY as many whole shares as the safety rules in `policy.py` allow (at most 20% of everything you own) |
 | Fast line crosses **below** the slow line | SELL everything |
+| Price falls 15% below what we paid | STOP: sell everything (the stop-loss) |
 | Neither | HOLD |
 
 The *crossing* is the signal, so the program compares this week's lines with last week's.
@@ -36,28 +37,32 @@ splits and dividends, so a split doesn't look like a crash.
    pip install -r requirements.txt
    ```
 
-5. Run it:
+5. Run it from this main folder (not from inside the `crossover` folder):
 
    ```
-   python trading_bot.py
+   python crossover/trading_bot.py
    ```
 
-It prints the results and saves `chart.png` and `trades.csv`.
+It prints the results and saves `crossover/chart.png` and `crossover/trades.csv`.
+
+To see this month's momentum picks, run `python momentum/momentum_bot.py` from the same place.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `trading_bot.py` | The crossover bot: strategy, backtest, chart and results |
-| `prices.py` | `get_prices` and `keep_prices_from`, shared by all the bots |
+| `crossover/trading_bot.py` | The crossover bot: strategy, backtest, chart and results |
+| `momentum/momentum_bot.py` | The momentum bot: ranks 24 companies and picks the top 5 |
+| `prices.py` | `get_prices` and `keep_prices_from`, shared by both bots |
+| `policy.py` | The safety rules: how many shares may be bought, and the stop-loss |
 | `.env` | Your API key. Never share it, never commit it. Already in `.gitignore`. |
 | `prices_AAPL_weekly.json` | Downloaded weekly prices, saved so repeat runs don't use up your free API calls. Delete it to download fresh ones. |
-| `trades.csv` | Every buy and sell the strategy made |
-| `chart.png` | Price, both averages, and green/red triangles for each trade |
+| `crossover/trades.csv` | Every buy and sell the strategy made |
+| `crossover/chart.png` | Price, both averages, and green/red triangles for each trade |
 
 ## Things to try
 
-Change the settings at the top of `trading_bot.py`:
+Change the settings at the top of `crossover/trading_bot.py`:
 
 - `TICKER` — try `"MSFT"`, `"TSLA"`, `"NVDA"` (delete the old `prices_*.json` first, or keep it and compare)
 - `SHORT_WEEKS` / `LONG_WEEKS` — try 5/20 or 13/52 and see if the result changes

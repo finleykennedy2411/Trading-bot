@@ -6,7 +6,7 @@ _Last updated 28 Nov 2026 (evening)_
 
 - **Language: Python.** Chosen over the mentors' Node/Next.js suggestion so Finley (15, GCSE Python) can read every line. Next.js can come later.
 - **Data: Alpha Vantage, free key.** Free tier gives only 100 days of daily prices, so the bots use **weekly adjusted** (crossover) and **monthly adjusted** (momentum) data — free for 25+ years and split-corrected. 25 calls/day; downloads cached to `prices_*.json`.
-- **Strategies:** v2 = moving-average crossover (10/40 weeks), done — see `trading_bot.py`. v3 = cross-sectional momentum, long-only, spec written in `SPEC.md`, not yet built.
+- **Strategies:** v2 = moving-average crossover (10/40 weeks), done — see `crossover/trading_bot.py`. v3 = cross-sectional momentum, long-only, spec written in `SPEC.md`, not yet built.
 - **Build order (changed 28 Nov):** ranking first → **live on a Trading 212 practice account** → backtest and scorecard after. Finley found the backtest unmotivating (13 trades in 16 years, replaying known prices) and wants something that acts. Momentum rebalances monthly, so it will.
 - **Security:** keys in `.env`, read via `os.getenv`, excluded by `.gitignore`. Confirmed not in the GitHub repo. Trading 212 keys will go in the same file. Demo URL hard-coded; refuse to run otherwise.
 - **Trading 212 account is 18+**, so the practice account will be John's (Finley's dad).
@@ -17,6 +17,7 @@ _Last updated 28 Nov 2026 (evening)_
 - **GitHub:** `finleykennedy2411/Trading-bot` (public). Finley also has an older account `Finleyk1124` — use the new one.
 - **iPad:** Claude Code connected to the repo. Read/edit only; cannot run the bot.
 - **Rules for Claude Code:** `CLAUDE.md`. **Plan:** `SPEC.md`.
+- **Layout (29 Nov):** shared files (`prices.py`, `policy.py`, saved prices) in the main folder; `crossover/` and `momentum/` hold one bot each. Always run from the main folder: `python crossover/trading_bot.py`, `python momentum/momentum_bot.py`. After this change the iPad needs a "pull the latest from GitHub".
 
 ## Results so far
 
