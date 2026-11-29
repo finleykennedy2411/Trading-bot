@@ -96,6 +96,46 @@ Consequence for the crossover: a 20% cap on a single stock means 80% cash foreve
 
 **Done when:** both bots use `shares_allowed`, the crossover has a stop-loss, and before/after results are side by side.
 
+### Step 2c — Exit targets for every momentum trade: high ceiling + trailing floor
+
+Added 29 Nov, revised the same day. Every share the momentum bot buys gets a **ceiling** and a **floor that moves up with the price**. If the price hits either, sell straight away, whatever the monthly ranking says.
+
+| Setting (in `policy.py`) | Value | Rule |
+|---|---|---|
+| `TAKE_PROFIT_PERCENT` | 50 | Ceiling: sell if price ≥ buy price × 1.50. High on purpose, so winners aren't sold too early. |
+| `TRAILING_STOP_PERCENT` | 15 | Floor: sell if price ≤ highest price since buying × 0.85. Replaces the fixed `STOP_LOSS_PERCENT`. |
+
+**Why a trailing floor, not a fixed one.** A fixed floor (15% below the buy price) only protects the money you put in. Buy at 100, rise to 140, fall to 90: the fixed floor at 85 never triggers, and all the gain is lost. A trailing floor follows the highest price:
+
+| Price | Highest so far | Floor | Decision |
+|---|---|---|---|
+| 100 (buy) | 100 | 85 | hold |
+| 120 | 120 | 102 | hold |
+| 140 | 140 | 119 | hold |
+| 118 | 140 | 119 | **sell — kept +18%** |
+
+The floor only ever moves up. On the day you buy it equals the old stop-loss, so nothing is lost by replacing it.
+
+**New functions in `policy.py`:**
+- `take_profit_hit(buy_price, current_price)`
+- `trailing_stop_hit(highest_price, current_price)`
+- `exit_reason(buy_price, highest_price, current_price)` → `"TAKE PROFIT"`, `"TRAILING STOP"` or `None`, so logs say *why* something was sold.
+
+Keep `stop_loss_hit` for the crossover bot, which still uses a fixed floor.
+
+**Memory.** Trading 212 gives each holding's average buy price and current price, but not the highest price since buying. So the daily check keeps `momentum/peaks.json`: ticker → highest price seen. Each run: for every holding, update its peak if today's price is higher, then call `exit_reason`. Remove a ticker from the file when it's sold; a new buy starts fresh. Peaks are from one check a day, so intraday spikes are missed. That's fine for a strategy that holds for weeks. `peaks.json` is fine to commit (no secrets).
+
+**After a forced sell** the money stays as cash until the next monthly rebalance. The share may be bought again then if it's still in the top 5, with a fresh ceiling and peak.
+
+**How often to check.** The rebalance is monthly. The exit check runs **every weekday**, separately:
+
+- **Live:** `momentum/check_exits.py` (built with step 3, since it needs `broker.py`). Uses Trading 212's prices, so **no Alpha Vantage calls**. Same safety rules as `live_trader.py`: demo URL only, print each holding's buy price, peak, current price, ceiling, floor and decision, then type YES before any sells; max 10 orders. Scheduled every weekday at 20:30 UK (an hour before the US close).
+- **Backtest (step 4):** monthly prices can't see mid-month moves. To model this properly, download weekly prices for the 24 as well (one more day of API calls) and run the check week by week between rebalances. Compare three versions on the scorecard: no exits, fixed floor + ceiling, and trailing floor + ceiling.
+
+**Later upgrade:** Trading 212 also accepts stop and limit orders that the broker executes itself. Not used yet because the beta API can't link them (if the ceiling fills, the floor order would be left hanging). Our own check is simpler and visible.
+
+**Done when:** `policy.py` has the new functions and they pass the made-up-number test in the prompt below.
+
 ### Step 3 — Live paper trading on Trading 212 ← the exciting one
 
 **Account facts:** Trading 212 accounts are 18+, so this runs on a parent's account with **Practice mode** on. API keys are generated inside the Trading 212 app and need the `orders:execute` scope. Store as `T212_KEY` and `T212_SECRET` in `.env`.
@@ -153,24 +193,23 @@ Experiment on 2014–2020 only (6 vs 12 month lookback, top 3 vs top 5). Pick on
 ## 5. Files
 
 ```
-trading-bot/             <- ALWAYS run the bots from here, e.g. python crossover/trading_bot.py
+trading-bot/
   .env                 <- Alpha Vantage key + Trading 212 key/secret. NEVER committed.
-  prices.py            <- get_prices(ticker, interval), keep_prices_from   (shared)
-  policy.py            <- position-sizing rules: shares_allowed, stop_loss_hit   (shared)
-  broker.py            <- get_cash, get_holdings, get_instruments, place_market_order   (shared)
-  stats.py             <- average, standard_deviation, sharpe_ratio, max_drawdown  (step 5, shared)
-  prices_*.json        <- cached prices (in .gitignore)
+  prices.py            <- get_prices(ticker, interval), keep_prices_from
+  policy.py            <- shares_allowed, stop_loss_hit, take_profit_hit, trailing_stop_hit, exit_reason
+  broker.py            <- get_cash, get_holdings, get_instruments, place_market_order
+  stats.py             <- average, standard_deviation, sharpe_ratio, max_drawdown  (step 5)
   crossover/
-    trading_bot.py     <- the crossover bot (v2), importing from prices.py and policy.py
-    chart.png, trades.csv   <- its results (in .gitignore)
+    trading_bot.py     <- the crossover bot (v2)
   momentum/
     momentum_bot.py    <- settings, calculate_momentum, rank_shares, choose_portfolio
-    live_trader.py     <- the monthly rebalance, with the safety checks (step 3)
-    live_log.csv       <- every order ever sent (fine to commit — no secrets in it)
-    momentum_chart.png <- the backtest chart (step 4)
+    live_trader.py     <- the monthly rebalance, with the safety checks
+    check_exits.py     <- the daily ceiling / trailing-floor check
+    peaks.json         <- highest price seen for each holding
+  (run everything from the main trading-bot folder, e.g. python momentum/momentum_bot.py)
+  live_log.csv         <- every order ever sent (fine to commit — no secrets in it)
+  prices_*.json        <- cached prices (in .gitignore)
 ```
-
-Each bot starts with `sys.path.append(".")` so Python can find the shared files in the main folder. That only works when the bot is run from the main folder.
 
 Each file does one job. `broker.py` is the only one that knows about Trading 212, so swapping brokers means changing one file — that's the "separation of concerns" idea from the mentors' call.
 
