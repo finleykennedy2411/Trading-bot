@@ -13,6 +13,7 @@
 # ============================================================
 
 import sys
+import math
 import datetime
 import matplotlib
 matplotlib.use("Agg")          # draw charts to a file, not a window
@@ -21,6 +22,7 @@ import matplotlib.pyplot as plt
 sys.path.append(".")      # run this from the main folder, so Python can find prices.py and policy.py there
 from prices import get_prices, keep_prices_from, remove_unfinished_month
 from policy import shares_allowed
+from stats import average, standard_deviation, sharpe_ratio, max_drawdown, monthly_returns, annual_return
 
 # ---------- SETTINGS (change these to experiment) ----------
 TICKERS = [
@@ -272,6 +274,64 @@ def draw_chart(value_dates, strategy_values, benchmark_values):
     print("Chart saved as momentum/momentum_chart.png")
 
 
+# Returns SPY's price on each of the backtest dates (SPY is a fund that follows the S&P 500).
+def load_market_values(value_dates):
+    market_dates, market_prices = get_prices("SPY", "monthly")
+    market_dates, market_prices = remove_unfinished_month(market_dates, market_prices)
+
+    # Put SPY's prices in a dictionary so we can look one up by its date.
+    market_price_on = {}
+    for position in range(len(market_dates)):
+        market_price_on[market_dates[position]] = market_prices[position]
+
+    # Get SPY's price on exactly the same months as the backtest.
+    market_values = []
+    for date_text in value_dates:
+        if date_text not in market_price_on:
+            print("ERROR: no S&P 500 (SPY) price for", date_text, "- delete prices_SPY_monthly.json and run again.")
+            exit()
+        market_values.append(market_price_on[date_text])
+    return market_values
+
+
+# Prints annual return, volatility, Sharpe ratio and max drawdown for each list of monthly values, side by side.
+def print_scorecard(value_dates, names, all_values):
+    # Work out the four numbers for each column first.
+    annual_returns = []
+    volatilities = []
+    sharpe_ratios = []
+    drawdowns = []
+    for values in all_values:
+        returns = monthly_returns(values)
+        annual_returns.append(annual_return(values))
+        volatilities.append(standard_deviation(returns) * math.sqrt(12))   # monthly spread scaled up to a year
+        sharpe_ratios.append(sharpe_ratio(returns))
+        drawdowns.append(max_drawdown(values))
+
+    print()
+    print("Scorecard, monthly, from", value_dates[0], "to", value_dates[len(value_dates) - 1])
+    header = "".ljust(20)
+    for name in names:
+        header = header + name.rjust(18)
+    print(header)
+    print_scorecard_row("Annual return", annual_returns, True)
+    print_scorecard_row("Volatility", volatilities, True)
+    print_scorecard_row("Sharpe ratio", sharpe_ratios, False)
+    print_scorecard_row("Max drawdown", drawdowns, True)
+
+
+# Prints one row of the scorecard, as percentages or as plain numbers.
+def print_scorecard_row(label, numbers, as_percent):
+    line = label.ljust(20)
+    for number in numbers:
+        if as_percent:
+            text = format(number * 100, ".1f") + "%"      # always 1 decimal place, like 12.0%
+        else:
+            text = format(number, ".2f")                  # always 2 decimal places, like 1.80
+        line = line + text.rjust(18)
+    print(line)
+
+
 # Loads the prices, prints the ranking and this month's picks, then runs the backtest and prints the results.
 def main():
     all_prices, dates = load_all_prices()
@@ -295,6 +355,10 @@ def main():
     print_result_line("Momentum, top " + str(TOP_N), strategy_values[len(strategy_values) - 1], strategy_trades, strategy_costs)
     print_result_line("Buy and hold all " + str(len(TICKERS)), benchmark_values[len(benchmark_values) - 1], benchmark_trades, benchmark_costs)
     draw_chart(value_dates, strategy_values, benchmark_values)
+
+    market_values = load_market_values(value_dates)
+    names = ["Momentum", "Equal-weight " + str(len(TICKERS)), "S&P 500"]
+    print_scorecard(value_dates, names, [strategy_values, benchmark_values, market_values])
 
 
 main()
