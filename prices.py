@@ -95,3 +95,12 @@ def keep_prices_from(dates, prices, start_date):
             kept_dates.append(dates[position])
             kept_prices.append(prices[position])
     return kept_dates, kept_prices
+
+
+# Removes the last month from the two lists if it is the month we are in now, because that month has not finished yet.
+def remove_unfinished_month(dates, prices):
+    this_month_text = datetime.date.today().isoformat()[:7]      # for example "2026-12"
+    last_position = len(dates) - 1
+    if dates[last_position][:7] == this_month_text:
+        return dates[:last_position], prices[:last_position]     # everything except the last entry
+    return dates, prices

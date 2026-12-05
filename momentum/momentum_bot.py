@@ -10,10 +10,9 @@
 # ============================================================
 
 import sys
-import datetime
 
 sys.path.append(".")      # run this from the main folder, so Python can find prices.py and policy.py there
-from prices import get_prices, keep_prices_from
+from prices import get_prices, keep_prices_from, remove_unfinished_month
 from policy import shares_allowed
 
 # ---------- SETTINGS (change these to experiment) ----------
@@ -25,7 +24,7 @@ TICKERS = [
 LOOKBACK_MONTHS = 12     # how far back the momentum score looks
 SKIP_MONTHS = 1          # ignore the most recent month
 TOP_N = 5                # how many shares to pick
-STARTING_CASH = 1000     # dollars of pretend cash used to work out how many shares to buy
+STARTING_CASH = 10500    # dollars of pretend cash used to work out how many shares to buy
 START_DATE = "2013-01-01"   # every company has prices from here, so the lists line up
 # -----------------------------------------------------------
 
@@ -33,20 +32,41 @@ START_DATE = "2013-01-01"   # every company has prices from here, so the lists l
 # Loads the monthly prices for every ticker into a dictionary, plus the list of dates they share.
 def load_all_prices():
     all_prices = {}
-    shared_dates = []
+    all_dates = {}
     for ticker in TICKERS:
         dates, prices = get_prices(ticker, "monthly")
+        dates, prices = remove_unfinished_month(dates, prices)
         dates, prices = keep_prices_from(dates, prices, START_DATE)
-
-        # The first company sets the dates. Every other company must match them exactly.
-        if len(shared_dates) == 0:
-            shared_dates = dates
-        if dates != shared_dates:
-            print("ERROR: the dates for", ticker, "do not match the other companies.")
-            exit()
-
         all_prices[ticker] = prices
+        all_dates[ticker] = dates
+
+    # The first company sets the dates. Every other company must match them exactly.
+    shared_dates = all_dates[TICKERS[0]]
+    for ticker in TICKERS:
+        if all_dates[ticker] != shared_dates:
+            print_date_mismatch(all_dates, shared_dates)
+            exit()
     return all_prices, shared_dates
+
+
+# Prints every company's number of months and last date, with an arrow next to the ones that do not match the first company.
+def print_date_mismatch(all_dates, shared_dates):
+    print()
+    print("ERROR: the companies do not all have the same dates.")
+    print("Each company is compared with " + TICKERS[0] + ", the first one in the list.")
+    print()
+    for ticker in TICKERS:
+        dates = all_dates[ticker]
+        last_date_text = "(no prices)"
+        if len(dates) > 0:
+            last_date_text = dates[len(dates) - 1]
+        line = "  " + ticker.ljust(6) + str(len(dates)).rjust(4) + " months, last date " + last_date_text
+        if dates != shared_dates:
+            line = line + "   <-- does not match, delete prices_" + ticker + "_monthly.json"
+        print(line)
+    print()
+    print("Delete the files with an arrow and run this again to download fresh ones.")
+    print("If nearly every company has an arrow, " + TICKERS[0] + " is the odd one out: delete its file instead.")
 
 
 # Returns one share's momentum score: its change from 12 months back to 1 month back.
@@ -64,20 +84,9 @@ def rank_shares(all_prices, month):
     return ranking
 
 
-# Returns the position of the last month that has completely finished.
-def find_last_complete_month(dates):
-    this_month_text = datetime.date.today().isoformat()[:7]     # for example "2026-11"
-    last_position = len(dates) - 1
-
-    # If the newest price is from the month we are in now, that month is not finished yet.
-    if dates[last_position][:7] == this_month_text:
-        return last_position - 1
-    return last_position
-
-
 # Ranks the shares on the last complete month and returns [ticker, shares_to_buy] for the top TOP_N.
 def choose_portfolio(all_prices, dates, cash):
-    month = find_last_complete_month(dates)
+    month = len(dates) - 1        # the last month in the list (load_all_prices already removed the unfinished one)
     ranking = rank_shares(all_prices, month)
 
     portfolio_value = cash        # nothing is held yet, so the portfolio is just the cash
@@ -96,7 +105,7 @@ def choose_portfolio(all_prices, dates, cash):
 
 # Prints every share's rank, ticker and score, with BUY next to the top TOP_N.
 def print_ranking(all_prices, dates):
-    month = find_last_complete_month(dates)
+    month = len(dates) - 1        # the last month in the list (load_all_prices already removed the unfinished one)
     ranking = rank_shares(all_prices, month)
 
     print("Ranking for the month ending", dates[month])
