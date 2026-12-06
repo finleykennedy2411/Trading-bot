@@ -1,41 +1,42 @@
-# Project status — Simple trading bot
+# Project status — Momentum bot
 
-_Last updated 28 Nov 2026 (evening)_
+_Last updated 6 Dec 2026_
 
-## Decisions made
+## Focus
 
-- **Language: Python.** Chosen over the mentors' Node/Next.js suggestion so Finley (15, GCSE Python) can read every line. Next.js can come later.
-- **Data: Alpha Vantage, free key.** Free tier gives only 100 days of daily prices, so the bots use **weekly adjusted** (crossover) and **monthly adjusted** (momentum) data — free for 25+ years and split-corrected. 25 calls/day; downloads cached to `prices_*.json`.
-- **Strategies:** v2 = moving-average crossover (10/40 weeks), done — see `crossover/trading_bot.py`. v3 = cross-sectional momentum, long-only, spec written in `SPEC.md`, not yet built.
-- **Build order (changed 28 Nov):** ranking first → **live on a Trading 212 practice account** → backtest and scorecard after. Finley found the backtest unmotivating (13 trades in 16 years, replaying known prices) and wants something that acts. Momentum rebalances monthly, so it will.
-- **Security:** keys in `.env`, read via `os.getenv`, excluded by `.gitignore`. Confirmed not in the GitHub repo. Trading 212 keys will go in the same file. Demo URL hard-coded; refuse to run otherwise.
-- **Trading 212 account is 18+**, so the practice account will be John's (Finley's dad).
+The **momentum bot** is the project now. The crossover bot (`crossover/`) is finished as v1, a backtester, and isn't changed any more. Its result: AAPL 2010–2026, 13 trades, strategy ≈ $9,300 vs buy-and-hold ≈ $37,700 from $1,000.
+
+## Decisions
+
+- **Python**, not Node/Next.js, so Finley (15, GCSE Python) can read every line.
+- **Data:** Alpha Vantage free key, monthly adjusted prices (weekly for step D), 25 calls/day, cached.
+- **Strategy:** 12-1 momentum, 24 US large caps, top 5, monthly rebalance, long-only.
+- **Policy:** max 20% per share, 10% cash reserve, max 5 positions, 50% take-profit ceiling, 15% trailing stop, max 10 orders per run.
+- **Live:** Trading 212 practice account in John's name (18+), only after the backtest, scorecard and tests.
+- **Security:** keys in `.env`, never committed; practice URL only; type YES before any order.
 
 ## Where things live
 
-- **PC (finleys-pc1):** `C:\Users\Finley Kennedy\Documents\trading-bot` — working copy, runs the bot, has the key.
-- **GitHub:** `finleykennedy2411/Trading-bot` (public). Finley also has an older account `Finleyk1124` — use the new one.
-- **iPad:** Claude Code connected to the repo. Read/edit only; cannot run the bot.
-- **Rules for Claude Code:** `CLAUDE.md`. **Plan:** `SPEC.md`.
-- **Layout (29 Nov):** shared files (`prices.py`, `policy.py`, saved prices) in the main folder; `crossover/` and `momentum/` hold one bot each. Always run from the main folder: `python crossover/trading_bot.py`, `python momentum/momentum_bot.py`. After this change the iPad needs a "pull the latest from GitHub".
+- **PC (finleys-pc1):** `C:\Users\Finley Kennedy\Documents\trading-bot`. Runs the bot; has the key and price files.
+- **GitHub:** `finleykennedy2411/Trading-bot` (public). Finley also has an older account `Finleyk1124`; use the new one.
+- **iPad:** Claude Code connected to the repo. Read, review, edit and run tests; can't run the bot.
 
-## Results so far
+## Done
 
-Crossover on AAPL, Jan 2010 – Nov 2026, weekly, 13 trades: strategy ≈ $9,300 vs buy-and-hold ≈ $37,700 from $1,000. Bot sat in cash until Sept 2013 (no cross to trigger a buy) and is late to every turn — both good discussion points.
+- `prices.py`, `policy.py` (sizing + exits), 24 companies' monthly prices, ranking and this month's top 5.
+- **A** Backtest with 0.1% costs vs equal-weight benchmark, and **B** scorecard (`stats.py`, with an S&P 500 column). Built on the iPad on branch `claude/affectionate-fermi-r4p2wr`, plus `CODE_REPORT.md` and the date-mismatch fix (`remove_unfinished_month`). Starting cash is now $10,500 so the 20% cap can afford a share of every company. **Needs merging into `main` and running on the PC.**
 
-## Next steps (SPEC.md section 7 has a prompt for each)
+## Next (SPEC.md has a prompt for each)
 
-0. Split `get_prices`/`keep_prices_from` into `prices.py` with an `interval` parameter and a download-date check
-1. Download the 24 companies monthly (~24 of the day's 25 API calls — test with one first)
-2. Ranking + `choose_portfolio` → prints this month's top 5
-3. **Live:** John opens a Trading 212 practice account + API key (`orders:execute` scope); build `broker.py` + `live_trader.py` with the safety flow (demo-only, once-per-month check, print the plan, type YES, sells then buys, log everything)
-4. Backtest vs equal-weight benchmark, chart
-5. `stats.py` scorecard (annual return, volatility, Sharpe, max drawdown)
-6. Out-of-sample test (2014–2020 vs 2021+)
-- Extras: `market_compare.py` (vs SPY), shorting (backtest only)
+- **C** Tests for `policy.py` (iPad or PC)
+- **D** Weekly data, backtest the exit rules three ways (PC, 24 API calls)
+- **E** Out-of-sample test: 2014–2020 vs 2021+ (PC)
+- **F** Timeouts, error handling, logging (iPad or PC)
+- **G** Live on Trading 212 practice (PC; needs John's account and key)
+- **H** Daily exit check (PC; only if D shows exits help)
 
-## Workflow habits
+## Habits
 
-- After editing on the PC: "commit and push to GitHub". Before running on the PC after iPad edits: "pull the latest from GitHub".
-- Manual mode, not Auto — Finley reviews every change.
-- Explain before changing; one idea per change; simple over clever (see `CLAUDE.md`).
+- After PC work: "commit and push to GitHub". Before running on the PC after iPad work: "pull the latest from GitHub".
+- Review iPad changes as a pull request on GitHub before merging.
+- Manual mode, not Auto.

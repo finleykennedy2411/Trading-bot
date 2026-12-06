@@ -3,12 +3,19 @@
 This is a learning project. The person working on it is a 15-year-old who knows GCSE-level Python.
 The goal is understanding every line, not finishing fast.
 
+## Current focus: the momentum bot
+
+All new work is on the momentum bot (`momentum/`, plus the shared files in the main folder).
+The crossover bot in `crossover/` is finished (v1, a backtester). Don't change it unless asked.
+The plan, with one prompt per step, is in `SPEC.md`. Progress is in `STATUS.md`.
+
 ## How to work on this project
 
 - Explain what you're doing and why, in plain English, before and after each change.
 - When asked a question, answer it before suggesting any code change.
 - Keep changes small. One idea per change.
 - If something could be done a "clever" way or a "simple" way, do it the simple way.
+- Show each change before applying it.
 
 ## Code style (strict)
 
@@ -17,15 +24,23 @@ The goal is understanding every line, not finishing fast.
 - Full-word variable names: `short_average`, not `sma`.
 - A one-sentence comment above every function.
 - Only these libraries: `requests`, `python-dotenv`, `matplotlib`, and Python's built-ins.
-- Each file does one job: `prices.py` (data), `broker.py` (Trading 212 only), `stats.py` (maths), and one file per strategy. Don't add files beyond the layout in `SPEC.md`.
+- Each file does one job: `prices.py` (data), `policy.py` (risk rules), `stats.py` (maths), `broker.py` (Trading 212 only), `logger.py` (logging). Don't add files beyond the layout in `SPEC.md`.
+- Run everything from the main `trading-bot` folder.
+
+## Fairness in backtests
+
+- The momentum score must only use earlier months' prices (`prices[month - 1]` and older). Trades happen at `prices[month]`.
+- Charge 0.1% of the trade value on every buy and sell.
 
 ## Security
 
-- The API key lives in `.env` and is read with `os.getenv`. Never print it, never put it in code, never suggest committing it.
+- API keys live in `.env` and are read with `os.getenv`. Never print them, never put them in code, never suggest committing them.
 - `.env` is in `.gitignore`. Keep it there.
+- Trading 212: practice account only. `broker.py` must refuse to run unless the base URL contains `demo`.
+- Never place an order without printing the plan and waiting for the user to type YES.
 
 ## What the project does
 
-Downloads daily share prices from Alpha Vantage, runs a moving-average crossover strategy
-over them with £1,000 of pretend money, compares the result to buy-and-hold, and draws a chart.
-Paper trading only — no real money, ever.
+Ranks 24 large US companies every month by 12-1 momentum and holds the top 5, with a separate risk policy
+(position caps, cash reserve, take-profit ceiling, trailing stop). Backtested with costs against benchmarks,
+then run on a Trading 212 practice account. No real money, ever.
