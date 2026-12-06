@@ -33,6 +33,18 @@ The **momentum bot** is the project now. The crossover bot (`crossover/`) is fin
 - **6 vs 12 months:** choose using only the 2014–2020 scorecard. Higher Sharpe ratio wins; if the two are within 0.1, keep 12 months.
 - **Disclosure for the write-up:** before choosing, I had already seen the full 2014 to November 2026 backtest and scorecard for 12-month, top 5. So if 12 months is chosen, its 2021-onwards result is not truly hidden; if 6 months is chosen, its 2021-onwards result is.
 
+## Where I stopped (6 Dec, evening)
+
+Step E is half done, on branch `step-e-out-of-sample` (not merged into `main`).
+
+- **Decided:** top 5.
+- **Still to do, in order:**
+  1. The four checks: (a) only `momentum/momentum_bot.py` changed; (b) `calculate_momentum` never uses a price newer than `prices[month - 1]`, for 6 and 12 months; (c) backtest and benchmark start and stop on the same months; (d) this month's ranking is unchanged (XOM 64.7%, INTC 62.1%, CVX 60.2%, JNJ 34.2%, KO 32.1%). Checks a to c passed on the iPad using made-up prices; d and a real run still need the PC.
+  2. Run the 6 vs 12 month comparison on 2014–2020 and apply the rule.
+  3. Run the chosen setting once on 2021 onwards.
+- **Rule:** higher Sharpe ratio wins; if the two are within 0.1, keep 12 months.
+- **Disclosure:** I had seen the full-period scorecard (2014 to November 2026, 12-month top 5) before choosing.
+
 ## Next (SPEC.md has a prompt for each)
 
 - **D** Weekly data, backtest the exit rules three ways (PC, 24 API calls)
