@@ -24,11 +24,17 @@ The **momentum bot** is the project now. The crossover bot (`crossover/`) is fin
 ## Done
 
 - `prices.py`, `policy.py` (sizing + exits), 24 companies' monthly prices, ranking and this month's top 5.
-- **A** Backtest with 0.1% costs vs equal-weight benchmark, and **B** scorecard (`stats.py`, with an S&P 500 column). Built on the iPad on branch `claude/affectionate-fermi-r4p2wr`, plus `CODE_REPORT.md` and the date-mismatch fix (`remove_unfinished_month`). Starting cash is now $10,500 so the 20% cap can afford a share of every company. Merged into `main` on 6 Dec. **Needs running on the PC.**
+- **A** Backtest with 0.1% costs vs equal-weight benchmark, and **B** scorecard (`stats.py`, with an S&P 500 column). Built on the iPad on branch `claude/affectionate-fermi-r4p2wr`, plus `CODE_REPORT.md` and the date-mismatch fix (`remove_unfinished_month`). Starting cash is now $10,500 so the 20% cap can afford a share of every company. Merged into `main` on 6 Dec. Run on the PC: full backtest and scorecard, 2014 to November 2026, 12-month top 5.
+- **C** Tests for `policy.py`: `tests/test_policy.py`, 21 tests, all pass. Merged into `main` on 6 Dec.
+
+## Step E: decision rule (fixed before seeing the 2014–2020 results)
+
+- **Top 5 chosen.** Top 3 dropped: the 20% cap means it can only ever have about 60% of the money invested.
+- **6 vs 12 months:** choose using only the 2014–2020 scorecard. Higher Sharpe ratio wins; if the two are within 0.1, keep 12 months.
+- **Disclosure for the write-up:** before choosing, I had already seen the full 2014 to November 2026 backtest and scorecard for 12-month, top 5. So if 12 months is chosen, its 2021-onwards result is not truly hidden; if 6 months is chosen, its 2021-onwards result is.
 
 ## Next (SPEC.md has a prompt for each)
 
-- **C** Tests for `policy.py` (iPad or PC)
 - **D** Weekly data, backtest the exit rules three ways (PC, 24 API calls)
 - **E** Out-of-sample test: 2014–2020 vs 2021+ (PC)
 - **F** Timeouts, error handling, logging (iPad or PC)

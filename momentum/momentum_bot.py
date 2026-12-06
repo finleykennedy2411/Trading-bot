@@ -37,6 +37,12 @@ STARTING_CASH = 10500    # dollars of pretend cash used to work out how many sha
 START_DATE = "2013-01-01"   # every company has prices from here, so the lists line up
 BACKTEST_START_DATE = "2014-01-01"   # the backtest's first trade (the scores need a year of prices before it)
 TRADE_COST_PERCENT = 0.1    # every buy and every sell costs 0.1% of the money that changed hands
+
+# The honest test (step E): settings are tried on 2014 to 2020 only. 2021 onwards stays hidden
+# until one setting has been chosen, so the final result cannot have been tuned to fit it.
+EXPERIMENT_END_DATE = "2020-12-31"
+EXPERIMENT_LOOKBACKS = [6, 12]      # months of history in the momentum score
+EXPERIMENT_TOP_COUNTS = [5]         # how many shares to hold (top 5 chosen; top 3 left out)
 # -----------------------------------------------------------
 
 
@@ -80,16 +86,16 @@ def print_date_mismatch(all_dates, shared_dates):
     print("If nearly every company has an arrow, " + TICKERS[0] + " is the odd one out: delete its file instead.")
 
 
-# Returns one share's momentum score: its change from 12 months back to 1 month back.
-def calculate_momentum(prices, month):
-    return prices[month - SKIP_MONTHS] / prices[month - LOOKBACK_MONTHS] - 1
+# Returns one share's momentum score: its change from lookback_months back to 1 month back.
+def calculate_momentum(prices, month, lookback_months):
+    return prices[month - SKIP_MONTHS] / prices[month - lookback_months] - 1
 
 
 # Returns a list of [score, ticker] pairs for the given month, highest score first.
-def rank_shares(all_prices, month):
+def rank_shares(all_prices, month, lookback_months):
     ranking = []
     for ticker in all_prices:
-        score = calculate_momentum(all_prices[ticker], month)
+        score = calculate_momentum(all_prices[ticker], month, lookback_months)
         ranking.append([score, ticker])
     ranking.sort(reverse=True)
     return ranking
@@ -98,7 +104,7 @@ def rank_shares(all_prices, month):
 # Ranks the shares on the last complete month and returns [ticker, shares_to_buy] for the top TOP_N.
 def choose_portfolio(all_prices, dates, cash):
     month = len(dates) - 1        # the last month in the list (load_all_prices already removed the unfinished one)
-    ranking = rank_shares(all_prices, month)
+    ranking = rank_shares(all_prices, month, LOOKBACK_MONTHS)
 
     portfolio_value = cash        # nothing is held yet, so the portfolio is just the cash
     positions_held = 0
@@ -117,7 +123,7 @@ def choose_portfolio(all_prices, dates, cash):
 # Prints every share's rank, ticker and score, with BUY next to the top TOP_N.
 def print_ranking(all_prices, dates):
     month = len(dates) - 1        # the last month in the list (load_all_prices already removed the unfinished one)
-    ranking = rank_shares(all_prices, month)
+    ranking = rank_shares(all_prices, month, LOOKBACK_MONTHS)
 
     print("Ranking for the month ending", dates[month])
     print("Score = change from", dates[month - LOOKBACK_MONTHS], "to", dates[month - SKIP_MONTHS])
@@ -134,17 +140,29 @@ def print_ranking(all_prices, dates):
 
 
 # Returns the position of the first month on or after BACKTEST_START_DATE.
-def find_first_backtest_month(dates):
+def find_first_backtest_month(dates, lookback_months):
     for month in range(len(dates)):
         if dates[month] >= BACKTEST_START_DATE:
-            # The score looks LOOKBACK_MONTHS back. Without this check Python would
+            # The score looks lookback_months back. Without this check Python would
             # quietly count backwards from the END of the list and give a wrong score.
-            if month < LOOKBACK_MONTHS:
+            if month < lookback_months:
                 print("ERROR: not enough prices before", BACKTEST_START_DATE, "to work out a score.")
                 exit()
             return month
     print("ERROR: there are no prices on or after", BACKTEST_START_DATE)
     exit()
+
+
+# Returns the position of the last month on or before end_date.
+def find_last_backtest_month(dates, end_date):
+    last_month = -1
+    for month in range(len(dates)):
+        if dates[month] <= end_date:
+            last_month = month
+    if last_month == -1:
+        print("ERROR: there are no prices on or before", end_date)
+        exit()
+    return last_month
 
 
 # Returns the cost of one trade: TRADE_COST_PERCENT of the money that changed hands.
@@ -160,19 +178,19 @@ def portfolio_worth(cash, holdings, all_prices, month):
     return worth
 
 
-# Returns the TOP_N tickers with the highest momentum scores for the given month.
-def top_tickers(all_prices, month):
-    ranking = rank_shares(all_prices, month)
+# Returns the top_count tickers with the highest momentum scores for the given month.
+def top_tickers(all_prices, month, lookback_months, top_count):
+    ranking = rank_shares(all_prices, month, lookback_months)
     targets = []
-    for position in range(TOP_N):
+    for position in range(top_count):
         targets.append(ranking[position][1])
     return targets
 
 
-# Replays the strategy month by month and returns the dates, the value each month, the number of trades and the total costs.
-def run_backtest(all_prices, dates):
-    first_month = find_first_backtest_month(dates)
-    last_month = len(dates) - 1
+# Replays the strategy month by month up to end_date and returns the dates, the value each month, the number of trades and the total costs.
+def run_backtest(all_prices, dates, lookback_months, top_count, end_date):
+    first_month = find_first_backtest_month(dates, lookback_months)
+    last_month = find_last_backtest_month(dates, end_date)
 
     cash = STARTING_CASH
     holdings = {}            # ticker -> number of shares held
@@ -183,7 +201,7 @@ def run_backtest(all_prices, dates):
 
     for month in range(first_month, last_month + 1):
         # The ranking only uses prices from BEFORE this month, so it cannot see the future.
-        targets = top_tickers(all_prices, month)
+        targets = top_tickers(all_prices, month, lookback_months, top_count)
 
         # Make the list of what to sell first, because Python does not let us
         # remove things from a dictionary while we are looping through it.
@@ -222,9 +240,9 @@ def run_backtest(all_prices, dates):
 
 
 # Buys an equal amount of every ticker in the first backtest month, never trades again, and returns the same four things as run_backtest.
-def run_benchmark(all_prices, dates):
-    first_month = find_first_backtest_month(dates)
-    last_month = len(dates) - 1
+def run_benchmark(all_prices, dates, end_date):
+    first_month = find_first_backtest_month(dates, LOOKBACK_MONTHS)
+    last_month = find_last_backtest_month(dates, end_date)
 
     money_per_ticker = STARTING_CASH / len(all_prices)
     holdings = {}            # ticker -> number of shares held (parts of a share are allowed here)
@@ -312,7 +330,7 @@ def print_scorecard(value_dates, names, all_values):
     print("Scorecard, monthly, from", value_dates[0], "to", value_dates[len(value_dates) - 1])
     header = "".ljust(20)
     for name in names:
-        header = header + name.rjust(18)
+        header = header + name.rjust(16)
     print(header)
     print_scorecard_row("Annual return", annual_returns, True)
     print_scorecard_row("Volatility", volatilities, True)
@@ -328,11 +346,52 @@ def print_scorecard_row(label, numbers, as_percent):
             text = format(number * 100, ".1f") + "%"      # always 1 decimal place, like 12.0%
         else:
             text = format(number, ".2f")                  # always 2 decimal places, like 1.80
-        line = line + text.rjust(18)
+        line = line + text.rjust(16)
     print(line)
 
 
-# Loads the prices, prints the ranking and this month's picks, then runs the backtest and prints the results.
+# Runs every lookback and top count on 2014 to 2020 only, and prints the results and one scorecard for them all.
+def run_experiments(all_prices, dates):
+    names = []
+    all_values = []
+    results = []             # each item is [name, final value, trades, costs]
+    chart_values = []        # the current setting's values, for the chart
+
+    for lookback_months in EXPERIMENT_LOOKBACKS:
+        for top_count in EXPERIMENT_TOP_COUNTS:
+            value_dates, values, trades, costs = run_backtest(all_prices, dates, lookback_months, top_count, EXPERIMENT_END_DATE)
+            name = str(lookback_months) + "m, top " + str(top_count)
+            names.append(name)
+            all_values.append(values)
+            results.append([name, values[len(values) - 1], trades, costs])
+            if lookback_months == LOOKBACK_MONTHS and top_count == TOP_N:
+                chart_values = values
+
+    # The two benchmarks, over exactly the same months.
+    value_dates, benchmark_values, benchmark_trades, benchmark_costs = run_benchmark(all_prices, dates, EXPERIMENT_END_DATE)
+    names.append("Equal-weight " + str(len(TICKERS)))
+    all_values.append(benchmark_values)
+    results.append([names[len(names) - 1], benchmark_values[len(benchmark_values) - 1], benchmark_trades, benchmark_costs])
+
+    market_values = load_market_values(value_dates)
+    names.append("S&P 500")
+    all_values.append(market_values)
+
+    print()
+    print("EXPERIMENT: 2014 to 2020 only. 2021 onwards is not used here.")
+    print("\"6m, top 5\" means a 6-month lookback, holding the top 5.")
+    print()
+    print("Backtest from", value_dates[0], "to", value_dates[len(value_dates) - 1], "starting with $" + format(STARTING_CASH, ","))
+    print("".ljust(22) + "Final value".rjust(14) + "Trades".rjust(8) + "Costs paid".rjust(12))
+    for result in results:
+        print_result_line(result[0], result[1], result[2], result[3])
+
+    print_scorecard(value_dates, names, all_values)
+    print()
+    draw_chart(value_dates, chart_values, benchmark_values)
+
+
+# Loads the prices, prints the ranking and this month's picks, then runs the experiment on 2014 to 2020.
 def main():
     all_prices, dates = load_all_prices()
     print()
@@ -346,19 +405,7 @@ def main():
         else:
             print("  ", pick[0].ljust(6), pick[1], "shares")
 
-    value_dates, strategy_values, strategy_trades, strategy_costs = run_backtest(all_prices, dates)
-    value_dates, benchmark_values, benchmark_trades, benchmark_costs = run_benchmark(all_prices, dates)
-
-    print()
-    print("Backtest from", value_dates[0], "to", value_dates[len(value_dates) - 1], "starting with $" + format(STARTING_CASH, ","))
-    print("".ljust(22) + "Final value".rjust(14) + "Trades".rjust(8) + "Costs paid".rjust(12))
-    print_result_line("Momentum, top " + str(TOP_N), strategy_values[len(strategy_values) - 1], strategy_trades, strategy_costs)
-    print_result_line("Buy and hold all " + str(len(TICKERS)), benchmark_values[len(benchmark_values) - 1], benchmark_trades, benchmark_costs)
-    draw_chart(value_dates, strategy_values, benchmark_values)
-
-    market_values = load_market_values(value_dates)
-    names = ["Momentum", "Equal-weight " + str(len(TICKERS)), "S&P 500"]
-    print_scorecard(value_dates, names, [strategy_values, benchmark_values, market_values])
+    run_experiments(all_prices, dates)
 
 
 main()
