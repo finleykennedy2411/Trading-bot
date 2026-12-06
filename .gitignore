@@ -3,3 +3,4 @@ prices_*.json
 trades*.csv
 chart*.png
 __pycache__/
+momentum/momentum_chart.png
