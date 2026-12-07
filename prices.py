@@ -12,6 +12,7 @@ import time
 import datetime
 import requests
 from dotenv import load_dotenv
+from logger import log
 
 # ---------- SETTINGS ----------
 DOWNLOAD_TIMEOUT_SECONDS = 30    # give up on a download that has not replied after this long
@@ -23,7 +24,7 @@ def print_download_failure(ticker, reason):
     # Never print the error text that the requests library makes: it contains the
     # full web address, and the web address contains the API key.
     print()
-    print("ERROR: could not download prices for " + ticker + ": " + reason)
+    log("ERROR: could not download prices for " + ticker + ": " + reason)
     print("Prices already saved are kept. Run this again later and it will carry on where it stopped.")
 
 
@@ -38,7 +39,7 @@ def get_prices(ticker, interval):
         api_function = "TIME_SERIES_MONTHLY_ADJUSTED"
         reply_name = "Monthly Adjusted Time Series"
     else:
-        print("ERROR: interval must be \"weekly\" or \"monthly\", not", interval)
+        log("ERROR: interval must be \"weekly\" or \"monthly\", not " + str(interval))
         sys.exit(1)
 
     cache_file = "prices_" + ticker + "_" + interval + ".json"
@@ -63,7 +64,7 @@ def get_prices(ticker, interval):
     load_dotenv()                                # reads the .env file
     api_key = os.getenv("ALPHA_VANTAGE_KEY")     # never printed, never shared
     if api_key is None:
-        print("ERROR: no API key found. Put ALPHA_VANTAGE_KEY=yourkey in a file called .env")
+        log("ERROR: no API key found. Put ALPHA_VANTAGE_KEY=yourkey in a file called .env")
         sys.exit(1)
 
     url = "https://www.alphavantage.co/query"
@@ -100,8 +101,7 @@ def get_prices(ticker, interval):
         sys.exit(1)
 
     if reply_name not in data:
-        print("ERROR: the API did not return prices. It said:")
-        print(data)
+        log("ERROR: the API did not return prices for " + ticker + ". It said: " + str(data))
         sys.exit(1)
 
     series = data[reply_name]
