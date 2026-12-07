@@ -6,11 +6,25 @@
 # ============================================================
 
 import os
+import sys          # sys.exit(1) stops the program and tells the computer it failed (0 would mean it worked)
 import json
 import time
 import datetime
 import requests
 from dotenv import load_dotenv
+
+# ---------- SETTINGS ----------
+DOWNLOAD_TIMEOUT_SECONDS = 30    # give up on a download that has not replied after this long
+# ------------------------------
+
+
+# Prints a plain-English message saying which company's download failed and why.
+def print_download_failure(ticker, reason):
+    # Never print the error text that the requests library makes: it contains the
+    # full web address, and the web address contains the API key.
+    print()
+    print("ERROR: could not download prices for " + ticker + ": " + reason)
+    print("Prices already saved are kept. Run this again later and it will carry on where it stopped.")
 
 
 # Downloads weekly or monthly closing prices (adjusted for stock splits) from Alpha Vantage.
@@ -25,7 +39,7 @@ def get_prices(ticker, interval):
         reply_name = "Monthly Adjusted Time Series"
     else:
         print("ERROR: interval must be \"weekly\" or \"monthly\", not", interval)
-        exit()
+        sys.exit(1)
 
     cache_file = "prices_" + ticker + "_" + interval + ".json"
     today_text = datetime.date.today().isoformat()      # for example "2026-11-28"
@@ -50,7 +64,7 @@ def get_prices(ticker, interval):
     api_key = os.getenv("ALPHA_VANTAGE_KEY")     # never printed, never shared
     if api_key is None:
         print("ERROR: no API key found. Put ALPHA_VANTAGE_KEY=yourkey in a file called .env")
-        exit()
+        sys.exit(1)
 
     url = "https://www.alphavantage.co/query"
     parameters = {
@@ -58,13 +72,37 @@ def get_prices(ticker, interval):
         "symbol": ticker,
         "apikey": api_key,
     }
-    response = requests.get(url, params=parameters)
-    data = response.json()
+    # Ask Alpha Vantage for the prices. Each "except" below catches one kind of failure,
+    # so the bot prints a clear message instead of crashing with a long Python error.
+    try:
+        response = requests.get(url, params=parameters, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+    except requests.exceptions.Timeout:
+        reason = "Alpha Vantage did not reply within " + str(DOWNLOAD_TIMEOUT_SECONDS) + " seconds."
+        print_download_failure(ticker, reason)
+        sys.exit(1)
+    except requests.exceptions.ConnectionError:
+        print_download_failure(ticker, "could not connect to Alpha Vantage. Check the internet connection.")
+        sys.exit(1)
+    except requests.exceptions.RequestException:
+        print_download_failure(ticker, "the download went wrong in an unexpected way.")
+        sys.exit(1)
+
+    # 200 is the code a website sends back when everything went well.
+    if response.status_code != 200:
+        print_download_failure(ticker, "Alpha Vantage replied with error code " + str(response.status_code) + ".")
+        sys.exit(1)
+
+    # The reply should be JSON (text laid out like Python dictionaries and lists).
+    try:
+        data = response.json()
+    except ValueError:
+        print_download_failure(ticker, "the reply was not in the expected format.")
+        sys.exit(1)
 
     if reply_name not in data:
         print("ERROR: the API did not return prices. It said:")
         print(data)
-        exit()
+        sys.exit(1)
 
     series = data[reply_name]
 

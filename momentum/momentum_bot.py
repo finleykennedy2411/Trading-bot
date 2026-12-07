@@ -12,7 +12,7 @@
 #  No real orders are sent.
 # ============================================================
 
-import sys
+import sys          # sys.exit(1) stops the program and tells the computer it failed (0 would mean it worked)
 import math
 import datetime
 import matplotlib
@@ -56,7 +56,7 @@ def load_all_prices():
     for ticker in TICKERS:
         if all_dates[ticker] != shared_dates:
             print_date_mismatch(all_dates, shared_dates)
-            exit()
+            sys.exit(1)
     return all_prices, shared_dates
 
 
@@ -141,10 +141,10 @@ def find_first_backtest_month(dates):
             # quietly count backwards from the END of the list and give a wrong score.
             if month < LOOKBACK_MONTHS:
                 print("ERROR: not enough prices before", BACKTEST_START_DATE, "to work out a score.")
-                exit()
+                sys.exit(1)
             return month
     print("ERROR: there are no prices on or after", BACKTEST_START_DATE)
-    exit()
+    sys.exit(1)
 
 
 # Returns the cost of one trade: TRADE_COST_PERCENT of the money that changed hands.
@@ -289,7 +289,7 @@ def load_market_values(value_dates):
     for date_text in value_dates:
         if date_text not in market_price_on:
             print("ERROR: no S&P 500 (SPY) price for", date_text, "- delete prices_SPY_monthly.json and run again.")
-            exit()
+            sys.exit(1)
         market_values.append(market_price_on[date_text])
     return market_values
 
