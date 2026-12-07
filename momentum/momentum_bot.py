@@ -12,7 +12,7 @@
 #  No real orders are sent.
 # ============================================================
 
-import sys
+import sys          # sys.exit(1) stops the program and tells the computer it failed (0 would mean it worked)
 import math
 import datetime
 import matplotlib
@@ -23,6 +23,7 @@ sys.path.append(".")      # run this from the main folder, so Python can find pr
 from prices import get_prices, keep_prices_from, remove_unfinished_month
 from policy import shares_allowed
 from stats import average, standard_deviation, sharpe_ratio, max_drawdown, monthly_returns, annual_return
+from logger import log
 
 # ---------- SETTINGS (change these to experiment) ----------
 TICKERS = [
@@ -62,14 +63,14 @@ def load_all_prices():
     for ticker in TICKERS:
         if all_dates[ticker] != shared_dates:
             print_date_mismatch(all_dates, shared_dates)
-            exit()
+            sys.exit(1)
     return all_prices, shared_dates
 
 
 # Prints every company's number of months and last date, with an arrow next to the ones that do not match the first company.
 def print_date_mismatch(all_dates, shared_dates):
     print()
-    print("ERROR: the companies do not all have the same dates.")
+    log("ERROR: the companies do not all have the same dates.")
     print("Each company is compared with " + TICKERS[0] + ", the first one in the list.")
     print()
     for ticker in TICKERS:
@@ -78,9 +79,12 @@ def print_date_mismatch(all_dates, shared_dates):
         if len(dates) > 0:
             last_date_text = dates[len(dates) - 1]
         line = "  " + ticker.ljust(6) + str(len(dates)).rjust(4) + " months, last date " + last_date_text
+        # Only the companies that do not match go into the log; the full table is just printed.
         if dates != shared_dates:
             line = line + "   <-- does not match, delete prices_" + ticker + "_monthly.json"
-        print(line)
+            log(line)
+        else:
+            print(line)
     print()
     print("Delete the files with an arrow and run this again to download fresh ones.")
     print("If nearly every company has an arrow, " + TICKERS[0] + " is the odd one out: delete its file instead.")
@@ -146,11 +150,11 @@ def find_first_backtest_month(dates, lookback_months):
             # The score looks lookback_months back. Without this check Python would
             # quietly count backwards from the END of the list and give a wrong score.
             if month < lookback_months:
-                print("ERROR: not enough prices before", BACKTEST_START_DATE, "to work out a score.")
-                exit()
+                log("ERROR: not enough prices before " + BACKTEST_START_DATE + " to work out a score.")
+                sys.exit(1)
             return month
-    print("ERROR: there are no prices on or after", BACKTEST_START_DATE)
-    exit()
+    log("ERROR: there are no prices on or after " + BACKTEST_START_DATE)
+    sys.exit(1)
 
 
 # Returns the position of the last month on or before end_date.
@@ -160,8 +164,8 @@ def find_last_backtest_month(dates, end_date):
         if dates[month] <= end_date:
             last_month = month
     if last_month == -1:
-        print("ERROR: there are no prices on or before", end_date)
-        exit()
+        log("ERROR: there are no prices on or before " + end_date)
+        sys.exit(1)
     return last_month
 
 
@@ -306,8 +310,8 @@ def load_market_values(value_dates):
     market_values = []
     for date_text in value_dates:
         if date_text not in market_price_on:
-            print("ERROR: no S&P 500 (SPY) price for", date_text, "- delete prices_SPY_monthly.json and run again.")
-            exit()
+            log("ERROR: no S&P 500 (SPY) price for " + date_text + " - delete prices_SPY_monthly.json and run again.")
+            sys.exit(1)
         market_values.append(market_price_on[date_text])
     return market_values
 
