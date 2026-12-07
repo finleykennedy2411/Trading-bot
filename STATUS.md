@@ -1,6 +1,6 @@
 # Project status — Momentum bot
 
-_Last updated 6 Dec 2026_
+_Last updated 7 Dec 2026_
 
 ## Focus
 
@@ -26,6 +26,7 @@ The **momentum bot** is the project now. The crossover bot (`crossover/`) is fin
 - `prices.py`, `policy.py` (sizing + exits), 24 companies' monthly prices, ranking and this month's top 5.
 - **A** Backtest with 0.1% costs vs equal-weight benchmark, and **B** scorecard (`stats.py`, with an S&P 500 column). Built on the iPad on branch `claude/affectionate-fermi-r4p2wr`, plus `CODE_REPORT.md` and the date-mismatch fix (`remove_unfinished_month`). Starting cash is now $10,500 so the 20% cap can afford a share of every company. Merged into `main` on 6 Dec. Run on the PC: full backtest and scorecard, 2014 to November 2026, 12-month top 5.
 - **C** Tests for `policy.py`: `tests/test_policy.py`, 21 tests, all pass. Merged into `main` on 6 Dec.
+- **F** Safe to run on its own: 30-second download timeout, a plain message when a download fails (never showing the API key), exit code 1 on any error (bot and tests), and every error logged with the date and time to `momentum/bot_log.txt` (kept off GitHub). Merged into `main` on 7 Dec.
 
 ## Step E: decision rule (fixed before seeing the 2014–2020 results)
 
@@ -47,9 +48,8 @@ Step E is half done, on branch `step-e-out-of-sample` (not merged into `main`).
 
 ## Next (SPEC.md has a prompt for each)
 
+- **E** Out-of-sample test: 2014–2020 vs 2021+ (PC). **In progress** on branch `step-e-out-of-sample`: needs running on the PC.
 - **D** Weekly data, backtest the exit rules three ways (PC, 24 API calls)
-- **E** Out-of-sample test: 2014–2020 vs 2021+ (PC)
-- **F** Timeouts, error handling, logging (iPad or PC)
 - **G** Live on Trading 212 practice (PC; needs John's account and key)
 - **H** Daily exit check (PC; only if D shows exits help)
 
