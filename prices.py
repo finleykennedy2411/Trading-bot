@@ -135,6 +135,17 @@ def keep_prices_from(dates, prices, start_date):
     return kept_dates, kept_prices
 
 
+# Returns only the dates and prices that are on or before end_date.
+def keep_prices_until(dates, prices, end_date):
+    kept_dates = []
+    kept_prices = []
+    for position in range(len(dates)):
+        if dates[position] <= end_date:
+            kept_dates.append(dates[position])
+            kept_prices.append(prices[position])
+    return kept_dates, kept_prices
+
+
 # Removes the last month from the two lists if it is the month we are in now, because that month has not finished yet.
 def remove_unfinished_month(dates, prices):
     this_month_text = datetime.date.today().isoformat()[:7]      # for example "2026-12"
