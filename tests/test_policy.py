@@ -184,5 +184,9 @@ def main():
     print()
     print(str(number_passed) + " of " + str(len(tests)) + " tests passed.")
 
+    # Tell the computer the tests failed, so a scheduled job notices (0 would mean they all passed).
+    if number_passed < len(tests):
+        sys.exit(1)
+
 
 main()
