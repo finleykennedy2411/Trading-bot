@@ -27,6 +27,8 @@ The **momentum bot** is the project now. The crossover bot (`crossover/`) is fin
 - **A** Backtest with 0.1% costs vs equal-weight benchmark, and **B** scorecard (`stats.py`, with an S&P 500 column). Built on the iPad on branch `claude/affectionate-fermi-r4p2wr` (since deleted), plus `CODE_REPORT.md` and the date-mismatch fix (`remove_unfinished_month`). Starting cash is now $10,500 so the 20% cap can afford a share of every company. Merged into `main` on 6 Dec. Run on the PC: full backtest and scorecard, 2014 to November 2026, 12-month top 5.
 - **C** Tests for `policy.py`: `tests/test_policy.py`, 21 tests, all pass. Merged into `main` on 6 Dec.
 - **F** Safe to run on its own: 30-second download timeout, a plain message when a download fails (never showing the API key), exit code 1 on any error (bot and tests), and every error logged with the date and time to `momentum/bot_log.txt` (kept off GitHub). Merged into `main` on 7 Dec.
+- **E** part 1, the honest test on 2014–2020: run on the PC 9 Dec. **6 months chosen** by the rule below. Results below.
+- **D** Exit rules on weekly prices, 2014–2020: run on the PC 9 Dec. **No exits** chosen by the rule below, so **step H is skipped**. Results below.
 
 ## Step E: decision rule (fixed before seeing the 2014–2020 results)
 
@@ -43,26 +45,48 @@ Compare "floor only" and "floor + ceiling" against "no exits", on 2014–2020.
 - **Both pass:** keep floor only, unless floor + ceiling beats it by the same test (Sharpe at least 0.1 higher and a smaller max drawdown).
 - **Disclosure:** no step D results had been seen when this rule was written (9 Dec 2026).
 
-## Merged, not yet run (8 Dec)
+## Results (run on the PC, 9 Dec)
 
-Steps **E** (part 1) and **D** are merged into `main` (pull requests #5 and #4). The code is in; neither has been run on the PC yet.
-`python momentum/momentum_bot.py` now prints this month's ranking, then the 6 vs 12 month experiment (2014–2020), then the exit rules experiment on weekly prices (2014–2020). The full 2014-to-now backtest comes back in step E part 2.
+All four step E checks passed. Check (d): this month's ranking is unchanged (XOM 64.7%, INTC 62.1%, CVX 60.2%, JNJ 34.2%, KO 32.1%).
 
-- **E, still to do, in order:**
-  1. The four checks: (a) only `momentum/momentum_bot.py` changed; (b) `calculate_momentum` never uses a price newer than `prices[month - 1]`, for 6 and 12 months; (c) backtest and benchmark start and stop on the same months; (d) this month's ranking is unchanged (XOM 64.7%, INTC 62.1%, CVX 60.2%, JNJ 34.2%, KO 32.1%). Checks a to c passed on the iPad using made-up prices; d and a real run still need the PC.
-  2. Run the 6 vs 12 month comparison on 2014–2020 and apply the rule.
-  3. Build part 2: run the chosen setting once on 2021 onwards.
-- **D, still to do, in order:**
-  1. Rule decided 9 Dec (see above).
-  2. Run on the PC on a day with nothing else downloaded: the first run downloads 24 weekly price files (plus SPY), the whole day's allowance.
-  3. Apply the rule. Step H only happens if exits help.
+**Step E part 1: 6 vs 12 months, top 5, monthly, Jan 2014 to Dec 2020, from $10,500**
+
+|  | 6m, top 5 | 12m, top 5 | Equal-weight 24 | S&P 500 |
+|---|---|---|---|---|
+| Final value | $51,876 | $55,022 | $47,489 | |
+| Trades / costs | 261 / $918 | 179 / $708 | 24 / $11 | |
+| Annual return | 26.0% | 27.1% | 24.4% | 13.5% |
+| Volatility | 17.0% | 21.4% | 16.5% | 14.0% |
+| Sharpe ratio | **1.45** | 1.24 | 1.42 | 0.98 |
+| Max drawdown | 21.0% | 31.5% | 22.4% | 19.4% |
+
+- **Decision: 6 months.** Sharpe 1.45 vs 1.24, a gap of 0.21, more than the 0.1 margin.
+- 12 months made more money, but with more ups and downs and a much bigger worst fall. The rule judges return for the risk taken.
+- Because 6 months was chosen, its 2021-onwards result has not been seen: part 2 is a truly hidden test.
+- Worth saying in the write-up: equal-weight 24 (do nothing) had a Sharpe of 1.42, almost as good, for $11 of costs instead of $918.
+
+**Step D: exit rules, weekly, top 5, re-ranked every 4 weeks, Jan 2014 to Dec 2020, from $10,500**
+
+|  | No exits | Floor only | Floor + ceiling | Equal-weight 24 | S&P 500 |
+|---|---|---|---|---|---|
+| Final value | $72,041 | $54,621 | $44,580 | $46,588 | |
+| Trades / costs | 192 / $716 | 239 / $793 | 267 / $957 | 24 / $11 | |
+| Sales by floor / ceiling | 0 / 0 | 20 / 0 | 22 / 10 | | |
+| Annual return | 32.5% | 27.3% | 23.6% | 24.6% | 13.5% |
+| Volatility | 21.2% | 17.6% | 15.9% | 17.9% | 15.1% |
+| Sharpe ratio | 1.45 | 1.47 | 1.42 | 1.33 | 0.92 |
+| Max drawdown | 23.8% | 21.8% | 24.0% | 23.3% | 21.0% |
+
+- **Decision: no exits. Step H is skipped.** Floor only: Sharpe only 0.02 higher (needed 0.1). Floor + ceiling: lower Sharpe and a bigger drawdown.
+- The ceiling sold winners at +50% and finished below equal-weight 24, as SPEC.md warned it might.
+- **Not a decision:** weekly no-exits returned more than the monthly versions. It was not one of the options the step E rule compared, so switching to it now would be choosing after seeing results. Noted as an idea to test properly another time.
+- `SPEC.md` and `CLAUDE.md` still describe the take-profit ceiling and trailing stop as part of the plan. To update later.
 
 ## Next (SPEC.md has a prompt for each)
 
-- **E** Out-of-sample test: 2014–2020 vs 2021+. Part 1 **merged into `main` 8 Dec**; needs running on the PC, then part 2.
-- **D** Weekly data, backtest the exit rules three ways. **Merged into `main` 8 Dec**; needs running on the PC (24 API calls).
+- **E** part 2: run 6 months, top 5, once on 2021 onwards, next to its 2014–2020 scorecard. **In progress** on branch `step-e-part-2`.
 - **G** Live on Trading 212 practice (PC; needs John's account and key)
-- **H** Daily exit check (PC; only if D shows exits help)
+- ~~**H** Daily exit check~~ Skipped: step D showed the exits don't help.
 
 ## Habits
 

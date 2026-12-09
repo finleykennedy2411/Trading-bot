@@ -6,12 +6,14 @@
 #
 #  This file downloads the prices, works out a momentum score for
 #  each company, and prints the ranking and this month's picks.
-#  Then it replays 2014 to 2020 with pretend money, twice:
-#    step E: a 6-month score against a 12-month score (monthly prices)
-#    step D: no exits, floor only, floor + ceiling (weekly prices)
-#  Each is compared with buying all 24 and waiting, and with the
-#  S&P 500. Chart saved as momentum/momentum_chart.png.
-#  No real orders are sent.
+#  Then it runs the honest test (step E part 2): the chosen setting
+#  (6-month score, top 5) with pretend money on 2014 to 2020, and
+#  once more on 2021 onwards, compared with buying all 24 and
+#  waiting, and with the S&P 500. Chart saved as
+#  momentum/momentum_chart.png. No real orders are sent.
+#
+#  The step E and step D experiments are kept in this file as the
+#  record of how the settings were chosen, but no longer run.
 # ============================================================
 
 import sys          # sys.exit(1) stops the program and tells the computer it failed (0 would mean it worked)
@@ -33,7 +35,7 @@ TICKERS = [
     "JPM", "BAC", "GS", "JNJ", "PFE", "UNH", "XOM", "CVX",
     "WMT", "KO", "PG", "MCD", "DIS", "NKE", "BA", "CAT",
 ]
-LOOKBACK_MONTHS = 12     # how far back the momentum score looks
+LOOKBACK_MONTHS = 6      # how far back the momentum score looks (6 chosen in step E; see STATUS.md)
 SKIP_MONTHS = 1          # ignore the most recent month
 TOP_N = 5                # how many shares to pick
 STARTING_CASH = 10500    # dollars of pretend cash used to work out how many shares to buy
@@ -46,6 +48,7 @@ TRADE_COST_PERCENT = 0.1    # every buy and every sell costs 0.1% of the money t
 EXPERIMENT_END_DATE = "2020-12-31"
 EXPERIMENT_LOOKBACKS = [6, 12]      # months of history in the momentum score
 EXPERIMENT_TOP_COUNTS = [5]         # how many shares to hold (top 5 chosen; top 3 left out)
+HIDDEN_START_DATE = "2021-01-01"    # step E part 2: the chosen setting is run once from here to now
 
 # Step D: do the exit rules help? Tested on weekly prices, 2014 to 2020 only (like step E),
 # because monthly prices cannot see a share falling 20% in the middle of a month.
@@ -174,17 +177,17 @@ def print_ranking(all_prices, dates):
         print(line)
 
 
-# Returns the position of the first month on or after BACKTEST_START_DATE.
-def find_first_backtest_month(dates, lookback_months):
+# Returns the position of the first month on or after start_date.
+def find_first_backtest_month(dates, lookback_months, start_date):
     for month in range(len(dates)):
-        if dates[month] >= BACKTEST_START_DATE:
+        if dates[month] >= start_date:
             # The score looks lookback_months back. Without this check Python would
             # quietly count backwards from the END of the list and give a wrong score.
             if month < lookback_months:
-                log("ERROR: not enough prices before " + BACKTEST_START_DATE + " to work out a score.")
+                log("ERROR: not enough prices before " + start_date + " to work out a score.")
                 sys.exit(1)
             return month
-    log("ERROR: there are no prices on or after " + BACKTEST_START_DATE)
+    log("ERROR: there are no prices on or after " + start_date)
     sys.exit(1)
 
 
@@ -222,9 +225,9 @@ def top_tickers(all_prices, month, lookback_months, top_count):
     return targets
 
 
-# Replays the strategy month by month up to end_date and returns the dates, the value each month, the number of trades and the total costs.
-def run_backtest(all_prices, dates, lookback_months, top_count, end_date):
-    first_month = find_first_backtest_month(dates, lookback_months)
+# Replays the strategy month by month from start_date to end_date and returns the dates, values, trades and costs.
+def run_backtest(all_prices, dates, lookback_months, top_count, start_date, end_date):
+    first_month = find_first_backtest_month(dates, lookback_months, start_date)
     last_month = find_last_backtest_month(dates, end_date)
 
     cash = STARTING_CASH
@@ -274,9 +277,9 @@ def run_backtest(all_prices, dates, lookback_months, top_count, end_date):
     return value_dates, values, number_of_trades, total_costs
 
 
-# Buys an equal amount of every ticker in the first backtest month, never trades again, and returns the same four things as run_backtest.
-def run_benchmark(all_prices, dates, end_date):
-    first_month = find_first_backtest_month(dates, LOOKBACK_MONTHS)
+# Buys an equal amount of every ticker on start_date, never trades again, and returns the same four things.
+def run_benchmark(all_prices, dates, start_date, end_date):
+    first_month = find_first_backtest_month(dates, LOOKBACK_MONTHS, start_date)
     last_month = find_last_backtest_month(dates, end_date)
 
     money_per_ticker = STARTING_CASH / len(all_prices)
@@ -394,7 +397,8 @@ def run_experiments(all_prices, dates):
 
     for lookback_months in EXPERIMENT_LOOKBACKS:
         for top_count in EXPERIMENT_TOP_COUNTS:
-            value_dates, values, trades, costs = run_backtest(all_prices, dates, lookback_months, top_count, EXPERIMENT_END_DATE)
+            value_dates, values, trades, costs = run_backtest(all_prices, dates, lookback_months, top_count,
+                                                              BACKTEST_START_DATE, EXPERIMENT_END_DATE)
             name = str(lookback_months) + "m, top " + str(top_count)
             names.append(name)
             all_values.append(values)
@@ -403,7 +407,8 @@ def run_experiments(all_prices, dates):
                 chart_values = values
 
     # The two benchmarks, over exactly the same months.
-    value_dates, benchmark_values, benchmark_trades, benchmark_costs = run_benchmark(all_prices, dates, EXPERIMENT_END_DATE)
+    value_dates, benchmark_values, benchmark_trades, benchmark_costs = run_benchmark(
+        all_prices, dates, BACKTEST_START_DATE, EXPERIMENT_END_DATE)
     names.append("Equal-weight " + str(len(TICKERS)))
     all_values.append(benchmark_values)
     results.append([names[len(names) - 1], benchmark_values[len(benchmark_values) - 1], benchmark_trades, benchmark_costs])
@@ -446,7 +451,7 @@ def top_weekly_tickers(all_prices, week):
 # Replays the strategy week by week with the given exit rule and returns the dates, values, trades, costs and sales caused by each rule.
 def run_weekly_backtest(all_prices, dates, exit_rule):
     # These two functions count positions in a list, so they work for weeks as well as months.
-    first_week = find_first_backtest_month(dates, LOOKBACK_WEEKS)
+    first_week = find_first_backtest_month(dates, LOOKBACK_WEEKS, BACKTEST_START_DATE)
     last_week = find_last_backtest_month(dates, EXPERIMENT_END_DATE)
 
     cash = STARTING_CASH
@@ -557,7 +562,8 @@ def run_exit_experiment():
         exit_counts.append([exit_rule, exit_sales["TRAILING STOP"], exit_sales["TAKE PROFIT"]])
 
     # The two benchmarks, over exactly the same weeks.
-    value_dates, benchmark_values, benchmark_trades, benchmark_costs = run_benchmark(all_prices, dates, EXPERIMENT_END_DATE)
+    value_dates, benchmark_values, benchmark_trades, benchmark_costs = run_benchmark(
+        all_prices, dates, BACKTEST_START_DATE, EXPERIMENT_END_DATE)
     names.append("Equal-weight " + str(len(TICKERS)))
     month_dates, month_values = month_end_values(value_dates, benchmark_values)
     all_values.append(month_values)
@@ -584,7 +590,51 @@ def run_exit_experiment():
     print_scorecard(month_dates, names, all_values)
 
 
-# Loads the prices, prints the ranking and this month's picks, then runs the experiments on 2014 to 2020.
+# Runs the chosen setting and the benchmarks over one period, prints the results and scorecard, and returns them.
+def run_one_period(all_prices, dates, start_date, end_date):
+    name = str(LOOKBACK_MONTHS) + "m, top " + str(TOP_N)
+    value_dates, values, trades, costs = run_backtest(all_prices, dates, LOOKBACK_MONTHS, TOP_N, start_date, end_date)
+    value_dates, benchmark_values, benchmark_trades, benchmark_costs = run_benchmark(
+        all_prices, dates, start_date, end_date)
+    market_values = load_market_values(value_dates, "monthly")
+
+    print()
+    print("Backtest from", value_dates[0], "to", value_dates[len(value_dates) - 1],
+          "starting with $" + format(STARTING_CASH, ","))
+    print("".ljust(22) + "Final value".rjust(14) + "Trades".rjust(8) + "Costs paid".rjust(12))
+    print_result_line(name, values[len(values) - 1], trades, costs)
+    print_result_line("Equal-weight " + str(len(TICKERS)), benchmark_values[len(benchmark_values) - 1],
+                      benchmark_trades, benchmark_costs)
+
+    names = [name, "Equal-weight " + str(len(TICKERS)), "S&P 500"]
+    print_scorecard(value_dates, names, [values, benchmark_values, market_values])
+    return value_dates, values, benchmark_values
+
+
+# Step E part 2: runs the chosen setting on 2014 to 2020 (where it was chosen) and on 2021 onwards (kept hidden).
+def run_hidden_test(all_prices, dates):
+    last_date = dates[len(dates) - 1]       # the last finished month (load_all_prices removed the unfinished one)
+
+    print()
+    setting_text = str(LOOKBACK_MONTHS) + "-month score, top " + str(TOP_N)
+    print("THE HONEST TEST (step E part 2): the chosen setting, " + setting_text + ".")
+    print()
+    print("1. The years it was chosen on, 2014 to 2020:")
+    run_one_period(all_prices, dates, BACKTEST_START_DATE, EXPERIMENT_END_DATE)
+
+    # A fresh start with STARTING_CASH. The first score uses only prices up to December 2020.
+    print()
+    print("2. The hidden years, 2021 onwards:")
+    value_dates, values, benchmark_values = run_one_period(all_prices, dates, HIDDEN_START_DATE, last_date)
+
+    print()
+    draw_chart(value_dates, values, benchmark_values)
+    print()
+    print("This is the honest result. Don't change any setting because of it: that would turn 2021 onwards")
+    print("into more tuning, and there would be no hidden years left to check against.")
+
+
+# Loads the prices, prints the ranking and this month's picks, then runs the honest test.
 def main():
     all_prices, dates = load_all_prices()
     print()
@@ -598,8 +648,9 @@ def main():
         else:
             print("  ", pick[0].ljust(6), pick[1], "shares")
 
-    run_experiments(all_prices, dates)
-    run_exit_experiment()
+    # Steps E (part 1) and D are decided (see STATUS.md), so their experiments no longer run.
+    # run_experiments and run_exit_experiment are kept as the record of how the decisions were made.
+    run_hidden_test(all_prices, dates)
 
 
 main()
