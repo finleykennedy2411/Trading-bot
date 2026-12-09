@@ -34,6 +34,15 @@ The **momentum bot** is the project now. The crossover bot (`crossover/`) is fin
 - **6 vs 12 months:** choose using only the 2014–2020 scorecard. Higher Sharpe ratio wins; if the two are within 0.1, keep 12 months.
 - **Disclosure for the write-up:** before choosing, I had already seen the full 2014 to November 2026 backtest and scorecard for 12-month, top 5. So if 12 months is chosen, its 2021-onwards result is not truly hidden; if 6 months is chosen, its 2021-onwards result is.
 
+## Step D: decision rule (fixed before seeing the results)
+
+Compare "floor only" and "floor + ceiling" against "no exits", on 2014–2020.
+
+- **An exit version passes** only if its Sharpe ratio is at least 0.1 higher than "no exits" **and** its max drawdown is smaller.
+- **Neither passes:** keep no exits. Step H is skipped.
+- **Both pass:** keep floor only, unless floor + ceiling beats it by the same test (Sharpe at least 0.1 higher and a smaller max drawdown).
+- **Disclosure:** no step D results had been seen when this rule was written (9 Dec 2026).
+
 ## Merged, not yet run (8 Dec)
 
 Steps **E** (part 1) and **D** are merged into `main` (pull requests #5 and #4). The code is in; neither has been run on the PC yet.
@@ -44,7 +53,7 @@ Steps **E** (part 1) and **D** are merged into `main` (pull requests #5 and #4).
   2. Run the 6 vs 12 month comparison on 2014–2020 and apply the rule.
   3. Build part 2: run the chosen setting once on 2021 onwards.
 - **D, still to do, in order:**
-  1. Decide the keep-or-drop rule for the exits before seeing the results.
+  1. Rule decided 9 Dec (see above).
   2. Run on the PC on a day with nothing else downloaded: the first run downloads 24 weekly price files (plus SPY), the whole day's allowance.
   3. Apply the rule. Step H only happens if exits help.
 
