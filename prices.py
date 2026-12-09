@@ -153,3 +153,49 @@ def remove_unfinished_month(dates, prices):
     if dates[last_position][:7] == this_month_text:
         return dates[:last_position], prices[:last_position]     # everything except the last entry
     return dates, prices
+
+
+# Returns how much one unit of from_currency is worth in to_currency today (for example 1 USD = 0.79 GBP).
+def get_exchange_rate(from_currency, to_currency):
+    name = from_currency + " to " + to_currency
+    print("Downloading the exchange rate", name, "...")
+    load_dotenv()
+    api_key = os.getenv("ALPHA_VANTAGE_KEY")     # never printed, never shared
+    if api_key is None:
+        log("ERROR: no API key found. Put ALPHA_VANTAGE_KEY=yourkey in a file called .env")
+        sys.exit(1)
+
+    url = "https://www.alphavantage.co/query"
+    parameters = {
+        "function": "CURRENCY_EXCHANGE_RATE",
+        "from_currency": from_currency,
+        "to_currency": to_currency,
+        "apikey": api_key,
+    }
+    # The same checks as get_prices: a clear message instead of a crash.
+    try:
+        response = requests.get(url, params=parameters, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+    except requests.exceptions.Timeout:
+        reason = "Alpha Vantage did not reply within " + str(DOWNLOAD_TIMEOUT_SECONDS) + " seconds."
+        print_download_failure(name, reason)
+        sys.exit(1)
+    except requests.exceptions.ConnectionError:
+        print_download_failure(name, "could not connect to Alpha Vantage. Check the internet connection.")
+        sys.exit(1)
+    except requests.exceptions.RequestException:
+        print_download_failure(name, "the download went wrong in an unexpected way.")
+        sys.exit(1)
+
+    if response.status_code != 200:
+        print_download_failure(name, "Alpha Vantage replied with error code " + str(response.status_code) + ".")
+        sys.exit(1)
+    try:
+        data = response.json()
+    except ValueError:
+        print_download_failure(name, "the reply was not in the expected format.")
+        sys.exit(1)
+
+    if "Realtime Currency Exchange Rate" not in data:
+        log("ERROR: the API did not return the exchange rate " + name + ". It said: " + str(data))
+        sys.exit(1)
+    return float(data["Realtime Currency Exchange Rate"]["5. Exchange Rate"])

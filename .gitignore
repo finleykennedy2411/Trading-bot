@@ -5,3 +5,5 @@ chart*.png
 __pycache__/
 momentum/momentum_chart.png
 momentum/bot_log.txt
+
+momentum/live_log.csv

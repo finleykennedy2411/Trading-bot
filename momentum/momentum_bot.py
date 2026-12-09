@@ -653,4 +653,7 @@ def main():
     run_hidden_test(all_prices, dates)
 
 
-main()
+# Run main() only when this file is run directly (python momentum/momentum_bot.py).
+# When live_trader.py imports this file to use its functions, __name__ is "momentum_bot", so nothing runs.
+if __name__ == "__main__":
+    main()
