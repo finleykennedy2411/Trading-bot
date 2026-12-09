@@ -1,22 +1,33 @@
 # Code report: the momentum bot
 
-_Written 3 Dec 2026. No code was changed to write this._
+_Updated 9 Dec 2026 (first written 3 Dec). No code was changed to write this._
 
-**What this report is based on.** I read `CLAUDE.md`, `SPEC.md`, `STATUS.md`, `README.md` and all four Python files (`prices.py`, `policy.py`, `momentum/momentum_bot.py`, `crossover/trading_bot.py`). Line numbers are from the code as it is on GitHub today.
+**What this report is based on.** I read `CLAUDE.md`, `SPEC.md`, `STATUS.md` and every Python file on `main`: `prices.py`, `policy.py`, `stats.py`, `logger.py`, `momentum/momentum_bot.py` and `tests/test_policy.py`. Steps A, B, C, D, E (part 1) and F are all in this version.
 
-**What I could not check.** The saved price files and the API key live only on the PC, so I could not run the bot on real prices. Where I tested something, I used made-up prices in a temporary copy. Every number in section 5 is made up.
+**What I could not check.** The saved price files and the API key live only on the PC, so I could not run the bot on real prices. Where I tested something, I used made-up prices. Every number in section 5 is made up, but the sums were checked with the real `shares_allowed` and `exit_reason` functions.
+
+**No line numbers.** The first version of this report used line numbers, and they went out of date within days. This one names functions instead: search for `def function_name` to find them.
 
 ---
 
 ## 1. What the project does
 
-The project is a pretend share-trading program. No real money is used anywhere. It has two "bots". The older one (the crossover bot) watches one company and buys or sells when two average-price lines cross. The newer one (the momentum bot, the subject of this report) looks at 24 big American companies once a month, works out how much each share price has gone up over roughly the past year, puts them in order from best to worst, and says "these are the top 5, and this is how many shares of each the safety rules would let you buy with $1,000". Right now it only prints that list. It does not buy anything, and it does not yet replay past years to see how the idea would have done.
+The project is a pretend share-trading program. No real money is used anywhere. The momentum bot looks at 24 big American companies once a month, works out how much each share price went up over roughly the past year, ranks them, and picks the top 5. It prints this month's ranking and picks.
+
+It then replays history with $10,500 of pretend money, to see how the idea would have done:
+
+- **Step E (the honest test):** a 6-month score against a 12-month score, on 2014 to 2020 only. 2021 onwards is kept hidden until one has been chosen.
+- **Step D (the exit rules):** the same idea on weekly prices, run three ways: no exits, a trailing floor, and a floor plus a ceiling. Also 2014 to 2020 only.
+
+Each result is compared with buying all 24 equally and waiting, and with the S&P 500. Every trade costs 0.1%. Nothing is sent to a real or practice broker yet.
+
+There is also an older, finished bot in `crossover/`. It is not covered here.
 
 ---
 
 ## 2. How to run it
 
-Run everything from the **main folder** (`trading-bot`, the one that contains `prices.py`). Do not `cd` into `momentum` first. Section 8, problem 5 explains what goes wrong if you do.
+Run everything from the **main folder** (`trading-bot`, the one that contains `prices.py`). Do not `cd` into `momentum` first, or Python cannot find `prices.py`.
 
 **One-time setup**
 
@@ -24,9 +35,7 @@ Run everything from the **main folder** (`trading-bot`, the one that contains `p
 pip install -r requirements.txt
 ```
 
-Installs the three libraries: `requests`, `python-dotenv` and `matplotlib`. Prints pip's install messages.
-
-Then copy `.env.example` to a new file called `.env` and put the Alpha Vantage key after `ALPHA_VANTAGE_KEY=`. Never commit that file and never paste the key into a chat.
+Then make a file called `.env` with the line `ALPHA_VANTAGE_KEY=yourkey`. Never commit it and never paste the key into a chat.
 
 **The momentum bot**
 
@@ -34,39 +43,36 @@ Then copy `.env.example` to a new file called `.env` and put the Alpha Vantage k
 python momentum/momentum_bot.py
 ```
 
-What it prints:
+What it prints, in order:
 
-1. One line per company. Either `Using saved prices from prices_AAPL_monthly.json`, or `Downloading monthly prices for AAPL ...` followed by `Saved. Waiting 15 seconds before any more downloads...`.
-2. The ranking: all 24 companies, best score first, with `BUY` next to the top 5.
-3. This month's picks, with the number of shares for each.
+1. One line per company: `Using saved prices from ...` or `Downloading ...`.
+2. This month's ranking (all 24, best first, `BUY` next to the top 5) and this month's picks with the number of shares.
+3. **Step E:** final value, trades and costs for "6m, top 5", "12m, top 5" and equal-weight 24, then a scorecard with an S&P 500 column. All 2014 to 2020.
+4. **Step D:** the same table for "no exits", "floor only" and "floor + ceiling", a table of how many sales each exit rule caused, and a scorecard.
 
-It looks like this (made-up numbers):
+The full 2014-to-now backtest is not printed any more. It comes back in step E part 2.
 
-```
-Ranking for the month ending 2026-11-30
-Score = change from 2025-11-30 to 2026-10-31
+**What it saves**
 
- 1  GS       96.1%   BUY
- 2  NKE      56.1%   BUY
- ...
-24  VZ      -32.8%
+- `prices_TICKER_monthly.json` and `prices_TICKER_weekly.json` (plus SPY) in the main folder.
+- `momentum/momentum_chart.png` (the 12-month strategy against equal-weight).
+- `momentum/bot_log.txt` (only if something went wrong).
 
-This month's picks, with $1000 and the policy limits:
-   GS     0 shares (the policy does not allow any)
-   JNJ    3 shares
-```
+All of these are in `.gitignore`, so they never go to GitHub.
 
-What it saves: 24 files called `prices_TICKER_monthly.json` in the main folder. They are in `.gitignore`, so they are not sent to GitHub. It saves no chart and no trade list.
+**Downloads and time.** The free key allows 25 downloads a day. Each download is followed by a 15-second wait.
 
-How long it takes: a few seconds when the prices are saved. About 6 minutes when it has to download all 24 (24 waits of 15 seconds). It downloads everything again the first time you run it in a new month.
+- Monthly files are downloaded again the first time the bot runs in a new month: 24 companies plus SPY is **25**, the whole day's allowance.
+- Weekly files are downloaded once and then always reused: 24 plus SPY weekly if it isn't saved yet.
+- So the first run with step D needs up to 25 weekly downloads **on top of** any monthly ones. If the monthly files are already from this month, it fits in one day. If not, it takes two days. Either way, run it again the next day and it carries on where it stopped.
 
-**The crossover bot** (not the subject of this report, but it shares `prices.py` and `policy.py`)
+**The tests**
 
 ```
-python crossover/trading_bot.py
+python tests/test_policy.py
 ```
 
-Prints the crossover results for AAPL and a comparison with the S&P 500. Saves `crossover/chart.png` and `crossover/trades.csv`. Uses 2 downloads (AAPL and SPY, weekly).
+Prints PASS or FAIL for 21 tests of `policy.py` and "21 of 21 tests passed." The exit code is 1 if any fail.
 
 ---
 
@@ -74,168 +80,210 @@ Prints the crossover results for AAPL and a comparison with the S&P 500. Saves `
 
 ### `prices.py`: gets the prices
 
-Its one job is to hand any bot a list of dates and a list of prices for one company. It is the only file that talks to Alpha Vantage and the only file that reads the API key.
+The only file that talks to Alpha Vantage and the only file that reads the API key.
 
 | Function | What goes in | What comes out |
 |---|---|---|
-| `get_prices(ticker, interval)` (line 18) | A ticker like `"AAPL"` and either `"weekly"` or `"monthly"` | Two lists, oldest first: the dates as text and the prices as numbers. It reads them from the saved file if there is a fresh one, otherwise it downloads them and saves them. |
-| `keep_prices_from(dates, prices, start_date)` (line 90) | The two lists and a date like `"2013-01-01"` | The same two lists with everything before that date removed. |
+| `get_prices(ticker, interval)` | A ticker like `"AAPL"` and `"weekly"` or `"monthly"` | Two lists, oldest first: dates (text) and prices (numbers). Uses the saved file if it is fresh; otherwise downloads, saves and waits 15 seconds. Stops with a plain message (and exit code 1) on a timeout, a lost connection, an error code or an unexpected reply. |
+| `print_download_failure(ticker, reason)` | A ticker and a reason | Nothing. Logs the error and says saved prices are kept. Never shows the web address, because it contains the API key. |
+| `keep_prices_from(dates, prices, start_date)` | The two lists and a date | The lists with everything before that date removed. |
+| `keep_prices_until(dates, prices, end_date)` | The two lists and a date | The lists with everything after that date removed. |
+| `remove_unfinished_month(dates, prices)` | The two lists | The lists without the last entry if it is the month we are in now. |
 
 ### `policy.py`: the safety rules
 
-Its job is to decide **how many** shares may be bought and **when a share must be sold**. It knows nothing about momentum or crossovers. It only does sums on the numbers it is given.
+Decides **how many** shares may be bought and **when** a share must be sold. Knows nothing about momentum.
 
-| Function | What goes in | What comes out |
-|---|---|---|
-| `shares_allowed(price, cash, portfolio_value, positions_held)` (line 21) | The share price, the cash you have, what everything you own is worth, and how many different shares you already hold | A whole number of shares you may buy. Can be 0. |
-| `stop_loss_hit(buy_price, current_price)` (line 41) | What you paid and the price now | `True` if the price is 15% or more below what you paid. Only the crossover bot uses it. |
-| `take_profit_hit(buy_price, current_price)` (line 49) | What you paid and the price now | `True` if the price is 50% or more above what you paid. |
-| `trailing_stop_hit(highest_price, current_price)` (line 57) | The highest price since you bought and the price now | `True` if the price is 15% or more below that highest price. |
-| `exit_reason(buy_price, highest_price, current_price)` (line 65) | What you paid, the highest price since, and the price now | The text `"TAKE PROFIT"`, the text `"TRAILING STOP"`, or `None` meaning keep it. |
+| Function | What comes out |
+|---|---|
+| `shares_allowed(price, cash, portfolio_value, positions_held)` | A whole number of shares. The smaller of: the 20% limit, and the cash above the 10% reserve. 0 if 5 shares are already held. |
+| `stop_loss_hit(buy_price, current_price)` | `True` if 15% or more below the buy price. Crossover bot only. |
+| `take_profit_hit(buy_price, current_price)` | `True` if 50% or more above the buy price (the ceiling). |
+| `trailing_stop_hit(highest_price, current_price)` | `True` if 15% or more below the highest price since buying (the floor). |
+| `exit_reason(buy_price, highest_price, current_price)` | `"TAKE PROFIT"`, `"TRAILING STOP"` or `None` (keep it). Take-profit is checked first. |
 
-### `momentum/momentum_bot.py`: the strategy
+### `stats.py`: the scorecard maths
 
-Its job is to decide **what** to buy: score the 24 companies, rank them, and print the top 5.
+| Function | What comes out |
+|---|---|
+| `average(values)` | The mean. |
+| `standard_deviation(values)` | How spread out the numbers are. |
+| `sharpe_ratio(monthly_returns)` | Return per unit of risk, scaled to a year. 0 if the returns never change. |
+| `max_drawdown(values)` | The biggest fall from a high to a later low, as a fraction. |
+| `monthly_returns(values)` | Each month's change as a fraction. One shorter than the input. |
+| `annual_return(values)` | The steady yearly growth that turns the first value into the last. |
 
-| Function | What goes in | What comes out |
-|---|---|---|
-| `load_all_prices()` (line 34) | Nothing (it uses the `TICKERS` list) | A dictionary of ticker → list of prices, and one list of dates that all 24 share. Stops the program if any company's dates are different. |
-| `calculate_momentum(prices, month)` (line 53) | One company's price list and a position in that list | One number, the score. 0.5 means "up 50%". |
-| `rank_shares(all_prices, month)` (line 58) | The dictionary of all prices and a position | A list of `[score, ticker]` pairs, highest score first. |
-| `find_last_complete_month(dates)` (line 68) | The list of dates | The position of the last month that has finished. |
-| `choose_portfolio(all_prices, dates, cash)` (line 79) | All prices, the dates and an amount of cash | A list of 5 `[ticker, shares_to_buy]` pairs. |
-| `print_ranking(all_prices, dates)` (line 98) | All prices and the dates | Nothing comes back. It prints the ranking table. |
-| `main()` (line 117) | Nothing | Nothing comes back. It runs the others in order and prints the picks. |
+### `logger.py`: the record of errors
 
-### Other files
+`log(message)` prints the message and adds it, with the date and time, to the end of `momentum/bot_log.txt`.
 
-- `crossover/trading_bot.py`: the older bot. The momentum bot does **not** use it. They only share `prices.py` and `policy.py`.
-- `.env`: holds the API key. Read by `get_prices` on line 49 to 50 of `prices.py`.
-- `requirements.txt`: the list of libraries for `pip`.
-- `prices_*_monthly.json`: the saved prices. Each holds three things: `"downloaded"` (the date), `"dates"` and `"prices"`.
+### `momentum/momentum_bot.py`: the strategy and the backtests
+
+**Loading prices**
+
+| Function | What it does |
+|---|---|
+| `load_all_prices()` | Monthly prices for all 24 from 2013, without the unfinished month. Stops if the dates don't all match. |
+| `load_all_weekly_prices()` | Weekly prices for all 24 from 2013 to the end of 2020. Same date check. |
+| `print_date_mismatch(all_dates, shared_dates, interval)` | Prints each company's number of prices and last date, with an arrow and the file to delete next to the ones that don't match. |
+| `load_market_values(value_dates, interval)` | SPY's price on each of the given dates. |
+
+**Scoring and choosing**
+
+| Function | What it does |
+|---|---|
+| `calculate_momentum(prices, month, lookback_months)` | The score: `prices[month - 1] / prices[month - lookback_months] - 1`. |
+| `rank_shares(all_prices, month, lookback_months)` | A list of `[score, ticker]`, best first. |
+| `top_tickers(all_prices, month, lookback_months, top_count)` | The best `top_count` tickers. |
+| `choose_portfolio(all_prices, dates, cash)` | This month's top 5 with the number of shares of each. |
+| `print_ranking(all_prices, dates)` | Prints the ranking table. |
+| `calculate_weekly_momentum(prices, week)` | The weekly score: from 52 weeks back to 4 weeks back. |
+| `top_weekly_tickers(all_prices, week)` | The best 5 on the weekly score. |
+
+**Backtesting**
+
+| Function | What it does |
+|---|---|
+| `find_first_backtest_month(dates, lookback_months)` | The first position on or after 1 Jan 2014. Stops if there isn't enough history before it for a score. |
+| `find_last_backtest_month(dates, end_date)` | The last position on or before `end_date`. |
+| `trade_cost(trade_value)` | 0.1% of the trade. |
+| `portfolio_worth(cash, holdings, all_prices, month)` | Cash plus the value of every share held. |
+| `run_backtest(all_prices, dates, lookback_months, top_count, end_date)` | Replays the strategy month by month. Returns the dates, the value each month, the number of trades and the costs. |
+| `run_benchmark(all_prices, dates, end_date)` | Buys an equal amount of all 24 on the first date and never trades again. |
+| `run_weekly_backtest(all_prices, dates, exit_rule)` | The weekly replay with one of the three exit rules. Also returns how many sales each rule caused. |
+| `month_end_values(value_dates, values)` | Keeps the last week of each month, so weekly results fit the monthly scorecard. |
+
+**Printing and running**
+
+| Function | What it does |
+|---|---|
+| `print_result_line`, `print_scorecard`, `print_scorecard_row` | The results table and the scorecard. |
+| `draw_chart(value_dates, strategy_values, benchmark_values)` | Saves the chart. |
+| `run_experiments(all_prices, dates)` | Step E: 6 and 12 months, top 5, on 2014 to 2020. |
+| `run_exit_experiment()` | Step D: the three exit rules on weekly prices, 2014 to 2020. |
+| `main()` | Runs everything in order. |
+
+### `tests/test_policy.py`
+
+21 small tests, each feeding made-up numbers into one `policy.py` function and checking the answer with `assert`. `run_test` catches a failed `assert` so one failure doesn't stop the rest.
 
 ---
 
 ## 4. How the data flows
 
-The last line of the file, `main()` on line 131, starts everything.
-
-1. **`main`** calls **`load_all_prices`**.
-2. **`load_all_prices`** loops through the 24 tickers. For each one it calls **`get_prices(ticker, "monthly")`**.
-3. **`get_prices`** looks for `prices_TICKER_monthly.json`.
-   - If the file exists and was downloaded this month, it returns what is in the file.
-   - Otherwise it reads the key from `.env`, asks Alpha Vantage for the prices, sorts the dates oldest first, saves the file, waits 15 seconds and returns the two lists.
-4. Back in **`load_all_prices`**, it calls **`keep_prices_from`** to throw away everything before 2013. It checks the dates match the first company's dates, then stores the prices in the dictionary:
-   ```python
-   all_prices[ticker] = prices
-   ```
-5. **`main`** now has `all_prices` and `dates`. It calls **`print_ranking`**.
-6. **`print_ranking`** calls **`find_last_complete_month`** to get the position to rank on, then calls **`rank_shares`**.
-7. **`rank_shares`** calls **`calculate_momentum`** once for each of the 24 companies, collects `[score, ticker]` pairs, sorts them biggest first and returns the list. `print_ranking` prints it.
-8. **`main`** calls **`choose_portfolio`**.
-9. **`choose_portfolio`** calls **`find_last_complete_month`** and **`rank_shares`** again (the same work as steps 6 and 7). Then for the top 5 it calls **`shares_allowed`** from `policy.py`, takes the money off the pretend cash, and returns the 5 picks.
-10. **`main`** prints the picks.
-
-As a picture:
+The last line of `momentum_bot.py`, `main()`, starts everything.
 
 ```
 main
  ├─ load_all_prices
- │    ├─ get_prices          (prices.py)  × 24
- │    └─ keep_prices_from    (prices.py)  × 24
+ │    ├─ get_prices(ticker, "monthly")   (prices.py)  × 24
+ │    ├─ remove_unfinished_month         (prices.py)  × 24
+ │    └─ keep_prices_from                (prices.py)  × 24
  ├─ print_ranking
- │    ├─ find_last_complete_month
- │    └─ rank_shares
- │         └─ calculate_momentum  × 24
- └─ choose_portfolio
-      ├─ find_last_complete_month
-      ├─ rank_shares
-      │    └─ calculate_momentum  × 24
-      └─ shares_allowed      (policy.py)  × 5
+ │    └─ rank_shares ─ calculate_momentum × 24
+ ├─ choose_portfolio
+ │    ├─ rank_shares ─ calculate_momentum × 24
+ │    └─ shares_allowed                  (policy.py)  × 5
+ ├─ run_experiments                                   (step E)
+ │    ├─ run_backtest × 2   (6 and 12 months)
+ │    │    └─ each month: top_tickers, sell drop-outs, buy new entries (shares_allowed, trade_cost)
+ │    ├─ run_benchmark
+ │    ├─ load_market_values(…, "monthly") ─ get_prices("SPY")
+ │    ├─ print_scorecard                 (stats.py)
+ │    └─ draw_chart
+ └─ run_exit_experiment                               (step D)
+      ├─ load_all_weekly_prices ─ get_prices(ticker, "weekly") × 24, keep_prices_from, keep_prices_until
+      ├─ run_weekly_backtest × 3   (no exits, floor only, floor + ceiling)
+      │    ├─ every 4 weeks: top_weekly_tickers, sell drop-outs, buy new entries
+      │    └─ every week: trailing_stop_hit or exit_reason (policy.py)
+      ├─ run_benchmark
+      ├─ month_end_values
+      ├─ load_market_values(…, "weekly")
+      └─ print_scorecard                 (stats.py)
 ```
+
+Any error goes through `log` (logger.py) and stops the program with exit code 1.
 
 ---
 
-## 5. One month, worked through
+## 5. Worked examples
 
-**These are made-up numbers.** The real price files are not available where this report was written. The sums use the real functions, and I ran `shares_allowed` on these numbers to check the answers.
+**All numbers here are made up.**
 
-### The score for two companies
+### The score
 
-Imagine the last complete month is at position 12 in the list. Here are the made-up prices for two companies at the three positions that matter:
+Say we are ranking on position 20 in the monthly list, with the 12-month lookback. `calculate_momentum` reads `prices[19] / prices[8] - 1`.
 
-| Position | Which month | NVDA | KO |
-|---|---|---|---|
-| 0 | 12 back | 80 | 50 |
-| 11 | 1 back | 120 | 52 |
-| 12 | the month we are ranking on | 125 | 30 |
-
-The score comes from this one line (line 54):
-
-```python
-return prices[month - SKIP_MONTHS] / prices[month - LOOKBACK_MONTHS] - 1
-```
-
-With `month = 12`, `SKIP_MONTHS = 1` and `LOOKBACK_MONTHS = 12`, that is `prices[11] / prices[0] - 1`.
-
-- **NVDA:** 120 ÷ 80 − 1 = 1.5 − 1 = **0.5**, which is +50%.
-- **KO:** 52 ÷ 50 − 1 = 1.04 − 1 = **0.04**, which is +4%.
-
-Notice that the price at position 12 is **not used in the score**. That is the "skip the most recent month" rule. It is only used later, as the price to buy at.
-
-### The ranking
-
-`rank_shares` builds a list like `[[0.5, "NVDA"], [0.04, "KO"], ...]` for all 24 and sorts it biggest first. Say the top of the made-up list comes out as:
-
-| Rank | Ticker | Score |
+| Position | NVDA | KO |
 |---|---|---|
-| 1 | NVDA | +50% |
-| 2 | CAT | +31% |
-| 3 | JPM | +22% |
-| 4 | WMT | +15% |
-| 5 | KO | +4% |
-| 6 | PG | +3% (misses out) |
+| 8 (12 months back) | 80 | 50 |
+| 19 (1 month back) | 120 | 52 |
+| 20 (this month) | 125 | 30 |
+
+- NVDA: 120 ÷ 80 − 1 = **0.5** (+50%).
+- KO: 52 ÷ 50 − 1 = **0.04** (+4%).
+
+The price at position 20 is **not** in the score. That is the "skip the most recent month" rule, and it is also why the backtest cannot see the future: the score only uses earlier months, and the trade happens at this month's price.
+
+With the 6-month lookback, it would read `prices[19] / prices[14] - 1` instead.
 
 ### How many shares
 
-`choose_portfolio` starts with $1,000 cash, so `portfolio_value` is 1,000 the whole way through. `shares_allowed` works out two limits and returns the smaller one:
+With $10,500, `shares_allowed` has two limits:
 
-- **The 20% limit:** 20% of 1,000 = **$200** per share, at most.
-- **The cash limit:** cash minus the 10% reserve. The reserve is 10% of 1,000 = **$100**.
+- **20% limit:** 20% of 10,500 = **$2,100** per share.
+- **Cash limit:** cash minus the 10% reserve. The reserve is **$1,050**.
 
-| Pick | Price | 20% limit: 200 // price | Cash limit: (cash − 100) // price | Shares | Spent | Cash left |
+| Pick | Price | 20% limit (2,100 // price) | Cash limit ((cash − 1,050) // price) | Shares | Spent | Cash left |
 |---|---|---|---|---|---|---|
-| NVDA | 125 | 1 | 900 // 125 = 7 | **1** | 125 | 875 |
-| CAT | 230 | **0** | 775 // 230 = 3 | **0** | 0 | 875 |
-| JPM | 45 | 4 | 775 // 45 = 17 | **4** | 180 | 695 |
-| WMT | 60 | 3 | 595 // 60 = 9 | **3** | 180 | 515 |
-| KO | 30 | 6 | 415 // 30 = 13 | **6** | 180 | 335 |
+| NVDA | 180 | 11 | 52 | **11** | 1,980 | 8,520 |
+| CAT | 380 | 5 | 19 | **5** | 1,900 | 6,620 |
+| JPM | 250 | 8 | 22 | **8** | 2,000 | 4,620 |
+| WMT | 95 | 22 | 37 | **22** | 2,090 | 2,530 |
+| KO | 70 | 30 | 21 | **21** | 1,470 | 1,060 |
 
-Three things to notice:
+For the first four, the 20% limit decides. For KO, the **cash reserve** decides: only $1,480 is above the reserve. About $9,440 ends up in shares and $1,060 (10%) stays as cash. `//` means divide and throw away the remainder, so the answer is always whole shares.
 
-1. `//` means "divide and throw away the remainder", so you only ever get whole shares.
-2. **CAT gets 0 shares.** One share costs $230, which is more than the $200 limit. The bot does not swap in the 6th-ranked company. It just holds four shares instead of five.
-3. At the end $665 is in shares and **$335 is still cash**. That is a third of the money doing nothing.
+(The old report used $1,000, where any share over $200 got 0 shares. Raising the cash to $10,500 fixed that.)
+
+### One backtest month
+
+In `run_backtest`, each month:
+
+1. Find the top 5 using earlier months' prices only.
+2. Sell anything held that isn't in the top 5, at this month's price, paying 0.1%.
+3. Buy each top-5 share not already held, best first, using `shares_allowed` and paying 0.1%.
+4. Record what everything is worth.
+
+Shares that stay in the top 5 are kept, not topped up. So a share that has grown can end up more than 20% of the portfolio. The 20% limit is checked only when buying.
+
+### One exit check (step D)
+
+Bought at $100. The highest price since then was $140. This week it is $118.
+
+- Floor: 15% below 140 is 119. 118 is below it, so `trailing_stop_hit` is `True`.
+- Ceiling: 50% above 100 is 150. Not reached.
+- `exit_reason(100, 140, 118)` returns `"TRAILING STOP"` (checked with the real function).
+
+The whole holding is sold at $118 minus 0.1%. The money stays as cash until the next 4-weekly rebalance, so after an exit some money can sit idle for up to 3 weeks.
 
 ---
 
 ## 6. The trade policy
 
-Every setting is at the top of `policy.py`, lines 10 to 16.
+All settings are at the top of `policy.py`.
 
-| Setting | Value | What it does | Used by the momentum bot yet? |
+| Setting | Value | What it does | Used by the momentum bot? |
 |---|---|---|---|
-| `MAX_POSITION_PERCENT` | 20 | No single share may cost more than 20% of everything you own, at the moment you buy it. | **Yes**, through `shares_allowed`. |
-| `CASH_RESERVE_PERCENT` | 10 | A buy may never take your cash below 10% of everything you own. | **Yes**, through `shares_allowed`. |
-| `MAX_POSITIONS` | 5 | If you already hold 5 different shares, the answer is 0. | **Yes** in the code, but it can never trigger yet, because the bot only looks at 5 picks and starts from nothing. |
-| `STOP_LOSS_PERCENT` | 15 | Sell if the price is 15% below what you paid. | **No.** Only the crossover bot uses it. |
-| `TAKE_PROFIT_PERCENT` | 50 | The ceiling: sell if the price is 50% above what you paid. | **No.** The function that uses it is never called. |
-| `TRAILING_STOP_PERCENT` | 15 | The moving floor: sell if the price is 15% below its highest since you bought. | **No.** The function that uses it is never called. |
-| `MAX_TRADES_PER_RUN` | 10 | Meant to stop one run sending more than 10 orders. | **No.** Nothing reads it anywhere. It is waiting for the live trader. |
+| `MAX_POSITION_PERCENT` | 20 | No share may cost more than 20% of everything, when bought. | **Yes** |
+| `CASH_RESERVE_PERCENT` | 10 | A buy may never take cash below 10% of everything. | **Yes** |
+| `MAX_POSITIONS` | 5 | 0 shares if 5 are already held. | **Yes** (can only matter in the backtests) |
+| `STOP_LOSS_PERCENT` | 15 | Fixed floor below the buy price. | **No**, crossover bot only |
+| `TAKE_PROFIT_PERCENT` | 50 | The ceiling. | **Step D only**, in "floor + ceiling" |
+| `TRAILING_STOP_PERCENT` | 15 | The moving floor. | **Step D only**, in "floor only" and "floor + ceiling" |
+| `MAX_TRADES_PER_RUN` | 10 | At most 10 orders per run. | **No.** Waiting for the live trader (step G) |
 
-So the momentum bot uses the three "how much may I buy" settings and none of the "when must I sell" settings.
-
-I checked the exit rules with the example from `SPEC.md` step 2c (buy at 100, highest 140, now 118) and `exit_reason` gives `"TRAILING STOP"`, as the spec says it should.
+Whether the exits stay depends on step D and the rule fixed in `STATUS.md` before the results were seen.
 
 ---
 
@@ -243,127 +291,77 @@ I checked the exit rules with the example from `SPEC.md` step 2c (buy at 100, hi
 
 | SPEC.md step | Status | Notes |
 |---|---|---|
-| 0. Shared `prices.py` | **Built** | `interval` parameter, save file, download-date check and the 15-second wait are all there. |
-| 1. Download the 24 | **Built** | Done by `load_all_prices`. It no longer prints how many months each company returned. |
-| 2. Scores and ranking | **Built, with differences** | The spec says `choose_portfolio(all_prices)` returns 5 tickers. The code is `choose_portfolio(all_prices, dates, cash)` and returns `[ticker, shares]` pairs. `load_all_prices`, `find_last_complete_month` and `print_ranking` are extra helpers not named in the spec. |
-| 2b. Trade policy | **Mostly built** | `policy.py` exists, both bots use `shares_allowed`, the crossover has a stop-loss. **Not built:** running the crossover across five companies, and the before/after results side by side. |
-| 2c. Ceiling and trailing floor | **Half built** | The three functions exist and give the right answers. Nothing calls them. `check_exits.py` and `peaks.json` do not exist. |
-| 3. Live paper trading | **Not built** | No `broker.py`, `live_trader.py` or `live_log.csv`. |
-| 4. The backtest | **Not built** | A draft was written and shown in chat on 1 Dec. It was never approved, so it is not in the code. |
-| 5. Scorecard (`stats.py`) | **Not built** | |
-| 6. The honest test | **Not built** | Needs steps 4 and 5 first. |
-| Extra: `market_compare.py` | **Not built** | The crossover bot has its own S&P 500 comparison (`compare_with_market`), but only for itself. |
-| Extra: shorting | **Not built** | |
-
-The spec's build order says go live (step 3) before the backtest (step 4).
+| Prices, policy, ranking, this month's picks | **Built** | |
+| A. Backtest | **Built** | 0.1% costs, equal-weight benchmark, chart. |
+| B. Scorecard | **Built** | `stats.py`, with an S&P 500 column. |
+| C. Policy tests | **Built** | 21 tests, all pass. |
+| F. Safe to run on its own | **Built** | Timeout, plain messages, exit code 1, `logger.py`. |
+| E. The honest test, part 1 | **Built, not yet run** | 6 vs 12 months on 2014 to 2020. Needs the PC. |
+| D. Exit rules | **Built, not yet run** | Needs the PC and the weekly downloads. |
+| E. Part 2 | **Not built** | Run the chosen setting once on 2021 onwards. Waits for the 6 vs 12 decision. |
+| G. Live on Trading 212 practice | **Not built** | No `broker.py` or `live_trader.py`. Needs John's practice account and key. |
+| H. Daily exit check | **Not built** | Only if step D shows the exits help. |
 
 ---
 
 ## 8. Problems
 
-Most important first. "Tested" means I made it happen on made-up prices in a temporary copy.
+Most important first.
 
-### 1. The bot refuses to run for the rest of the month if the downloads are split across two days
+### 1. Importing `momentum_bot.py` runs the whole program
 
-**Where:** `momentum/momentum_bot.py` lines 44 to 46, together with `prices.py` lines 74 to 80.
+The last line is a bare `main()`. Step G's `live_trader.py` will want to `import` functions like `choose_portfolio`. The moment it does, Python runs `main()`: all the downloads, both experiments and the scorecards, before the live trader starts. This must be dealt with at the start of step G. The usual fix is `if __name__ == "__main__":` before `main()`, which needs explaining but is short.
 
-Every company's dates must match the first company's dates exactly, or the program stops:
+### 2. The step D run needs a lot of downloads
 
-```python
-if dates != shared_dates:
-    print("ERROR: the dates for", ticker, "do not match the other companies.")
-    exit()
-```
+See section 2. If the monthly files are from an earlier month, the first run needs about 50 downloads, so it takes two days. Nothing breaks: the bot stops with a clear message, keeps what it saved, and carries on the next day. Running it in the same month as the last monthly download keeps it to one day.
 
-The newest date in each file is the unfinished current month, dated with the last day the market was open. If 20 companies download on 2 December and the last 4 on 3 December, the first group ends in `2026-12-02` and the second in `2026-12-03`. The lists no longer match, and they will not match again until January, because files downloaded this month count as fresh.
+### 3. Small differences between the experiments are probably luck
 
-This is likely to happen. The free key allows 25 downloads a day, the momentum bot needs 24, and the crossover bot needs 2. Run both on the same day and the momentum bot is cut off part-way.
+Step E compares 84 months (2014 to 2020). A Sharpe ratio difference of 0.1 over 7 years is well within what luck alone can produce. The rules in `STATUS.md` handle this by keeping the simpler or default option when results are close. Remember it when writing up: "A beat B by 0.1" does not prove A is better.
 
-**Tested:** yes, changing one file's last date gives the error. **Not checked:** that Alpha Vantage really dates the unfinished month this way. That is from memory of how it behaves, not from a live download.
+### 4. The file's opening comment is out of date
 
-### 2. With $1,000, the bot often cannot buy what it picked
+The comment at the top of `momentum_bot.py` still says "step 4" and describes the old full-period backtest. It doesn't mention steps D and E. Comments only, so it is safe to fix from the iPad.
 
-**Where:** `momentum/momentum_bot.py` line 89, `policy.py` lines 25 and 32.
+### 5. Confusing names
 
-20% of $1,000 is $200. Any share that costs more than $200 gets 0 shares, as CAT did in section 5. Several of the 24 trade above $200 a share in real life, though I could not check today's prices here. In one made-up test, four of the five picks got 0 shares. The bot does not move on to the 6th-ranked company, so you can end up holding one or two shares with most of the money in cash. This is not a typing mistake in the code. It is what the rules add up to with a small pot of money, and it will matter a lot in step 3 and step 4.
+- `find_first_backtest_month` and `find_last_backtest_month` are also used for **weeks** in step D. They work because they only count positions in a list, and there is a comment saying so, but the names say "month".
+- `run_benchmark` checks there are 12 positions of history, even for weekly prices. Harmless (it starts on the same date as the strategy), but it reads oddly.
 
-### 3. Importing the file runs the whole program
+### 6. Weekly price files never refresh
 
-**Where:** `momentum/momentum_bot.py` line 131 (and `crossover/trading_bot.py` line 259).
+Monthly files are downloaded again each new month. Weekly files are kept forever. That is fine for step D, which stops at 2020. It would matter if weekly prices were ever used for recent dates. Step H plans to get current prices from Trading 212 instead.
 
-The last line is a bare `main()`. Step 3 of the spec says `live_trader.py` "reuses" `momentum_bot.py`, which means `import`. The moment another file imports it, Python runs `main()`: all 24 loads and the whole printout, before the live trader has done anything. This has to be dealt with before step 3.
+### 7. Long lines
 
-### 4. A wrong score, silently, if there is less than a year of prices
+13 lines in `momentum_bot.py` are over 120 characters. That's not against a `CLAUDE.md` rule, just harder to read on a small screen. They are code, so I'd only change them where the bot can be run to check nothing changed.
 
-**Where:** `momentum/momentum_bot.py` line 54.
+### 8. Things to know about `CLAUDE.md` and `SPEC.md`
 
-In Python a negative position counts back from the **end** of a list. `prices[-1]` is the newest price. If `month` were ever less than 12, `prices[month - 12]` would quietly read a price from the wrong end and give a nonsense score with no error. It cannot happen today, because the prices start in 2013. It would happen if `START_DATE` on line 29 were changed to a recent date, or if `LOOKBACK_MONTHS` were made very large. Nothing checks for it.
+- **No classes, no list comprehensions, no `lambda`, no `map` or `filter`, no extra libraries.** I searched every file. All clear.
+- **One-sentence comments.** Every function has one. (The two-sentence one above `get_prices` was fixed on 9 Dec.)
+- **"Don't add files beyond the layout in `SPEC.md`".** This report, `CODE_REPORT.md`, isn't in that layout. It was asked for, but it is an exception. The layout also lists `REVIEW.md`, which doesn't exist.
 
-### 5. Running from the wrong folder gives a confusing error
-
-**Where:** `momentum/momentum_bot.py` line 15, `prices.py` line 30.
-
-`sys.path.append(".")` tells Python "also look for files in the folder I was started from". If you start it from inside `momentum`, you get:
-
-```
-ModuleNotFoundError: No module named 'prices'
-```
-
-That message does not tell you what you did wrong. The saved price files and `.env` are also looked for in whatever folder you started from. **Tested:** yes.
-
-### 6. The download has no safety net
-
-**Where:** `prices.py` lines 61 to 62.
-
-If the internet is down, or the website sends back something that is not the expected reply, the program crashes with a long Python error instead of a plain message. There is also no time limit on the request, so it could wait a very long time. The case where Alpha Vantage answers with a message instead of prices **is** handled (lines 64 to 67).
-
-### 7. Functions and settings that exist but are never used
-
-- `take_profit_hit`, `policy.py` line 49: only called by `exit_reason`.
-- `trailing_stop_hit`, `policy.py` line 57: only called by `exit_reason`.
-- `exit_reason`, `policy.py` line 65: **never called by anything.** So all three are dead code for now.
-- `MAX_TRADES_PER_RUN`, `policy.py` line 16: never read.
-- `TAKE_PROFIT_PERCENT` and `TRAILING_STOP_PERCENT`, lines 14 and 15: only read by the functions above.
-- `stop_loss_hit`, line 41: used by the crossover bot only.
-
-These are waiting for steps 2c and 3, so they are not mistakes. But untested code that nothing calls is where surprises hide.
-
-### 8. Things that break the rules in `CLAUDE.md`
-
-- **"A one-sentence comment above every function"** (`CLAUDE.md` line 18). `get_prices` has two sentences over two lines (`prices.py` lines 16 to 17). So does the crossover's `run_backtest` (`crossover/trading_bot.py` lines 59 to 60).
-- **`CLAUDE.md` describes a different project** (lines 29 to 30). It says daily prices, a crossover strategy and £1,000. The code uses weekly and monthly prices, has a momentum bot, and counts in dollars.
-- **"Don't add files beyond the layout in `SPEC.md`"** (line 20). This report, `CODE_REPORT.md`, is not in that layout. It was asked for, but it is worth knowing it is an exception.
-- No classes, no list comprehensions, no `lambda`, no `map` or `filter`, and no extra libraries anywhere. I searched all four files.
-
-### 9. The notes are out of date
-
-- `STATUS.md` line 9 says momentum is "not yet built", and lines 28 to 30 list steps 0, 1 and 2 as still to do. All three are done.
-- `STATUS.md` does not mention `policy.py` being finished.
-- The spec talks about £1,000. The code says dollars (`momentum_bot.py` line 28). The prices are in US dollars, so dollars is right, but the two should agree.
-
-### 10. The ranking is worked out twice
-
-**Where:** `momentum/momentum_bot.py` lines 80 to 81 and lines 99 to 100.
-
-`print_ranking` and `choose_portfolio` each find the month and rank all 24 again. It gives the same answer both times and takes no noticeable time. It just means there are two places to change if the ranking ever changes.
-
-### 11. Python a GCSE student may not have met
+### 9. Python a GCSE student may not have met
 
 None of these are wrong. They are the lines most likely to need explaining.
 
-| Where | What it looks like | What it means |
-|---|---|---|
-| `momentum_bot.py` line 15 | `sys.path.append(".")` | Adds the current folder to the places Python searches for files to import. |
-| `momentum_bot.py` lines 38, 49 | `dates, prices = get_prices(...)` and `return all_prices, shared_dates` | A function handing back two things at once. |
-| `momentum_bot.py` line 63 | `ranking.sort(reverse=True)` on a list of lists | Python compares the first item of each small list (the score). If two scores are exactly equal it compares the tickers, and with `reverse=True` the one later in the alphabet comes first. |
-| `momentum_bot.py` lines 69, 73 and `prices.py` line 41 | `[:7]` | The first 7 characters. `"2026-11-28"[:7]` is `"2026-11"`. |
-| `momentum_bot.py` lines 108 to 110 | `.rjust(2)`, `.ljust(6)` | Pads text with spaces so the columns line up. |
-| `policy.py` lines 32 to 33 | `int(biggest_spend // price)` | `//` divides and drops the remainder. `int` turns `1.0` into `1`. |
-| `policy.py` line 70 | `return None` | "Nothing": no reason to sell. |
-| `prices.py` lines 35 to 36, 79 to 80 | `with open(...) as file:` and `json.load` / `json.dump` | Opens a file, closes it by itself afterwards, and turns saved text into Python lists and dictionaries (or back). |
-| `prices.py` line 41 | `"2026-11" < "2026-12"` | Comparing dates as text. It works only because the year comes first and the numbers always have the same number of digits. |
-| `prices.py` line 74 | `for date_text in sorted(series):` | Loops through the dictionary's keys in sorted order. |
-| `momentum_bot.py` line 54 | "12 months ago to 1 month ago" | From position `month - 12` to `month - 1` is a gap of **11** months, not 12. This is the normal "12-1" way of doing it. The name is just confusing. |
+| What it looks like | What it means |
+|---|---|
+| `sys.path.append(".")` | Adds the current folder to the places Python looks for files to import. |
+| `dates, prices = get_prices(...)` | A function handing back two things at once. |
+| `ranking.sort(reverse=True)` on `[score, ticker]` lists | Sorts by score, biggest first. If two scores are exactly equal, it compares the tickers. |
+| `"2026-11-28"[:7]` | The first 7 characters: `"2026-11"`. |
+| `(week - first_week) % REBALANCE_WEEKS == 0` | `%` is the remainder. This is true on weeks 0, 4, 8, 12... so the bot rebalances every 4 weeks. |
+| `try:` / `except requests.exceptions.Timeout:` | Try something; if that particular error happens, run the `except` part instead of crashing. |
+| `sys.exit(1)` | Stop now and tell the computer it failed (0 means it worked). |
+| `with open(LOG_FILE, "a") as file:` | `"a"` adds to the end of the file. `"w"` would wipe it. |
+| `del holdings[ticker]` | Removes that ticker from the dictionary. |
+| `format(final_value, ",.2f")` | Writes 12345.678 as `12,345.68`. |
+| `growth ** (12 / number_of_months)` | `**` is "to the power of". |
+| `test_function()` where `test_function` was passed in | A function can be handed over like any other value; adding `()` calls it. |
+| "12-1 momentum" | From 12 months back to 1 month back is a gap of **11** months. That is the normal way of doing it; the name is just confusing. |
 
 ---
 
@@ -371,19 +369,19 @@ None of these are wrong. They are the lines most likely to need explaining.
 
 Try to answer from the code before you open the answers.
 
-**Question 1.** `calculate_momentum(prices, month)` is called with `month = 20`. Which two positions in the `prices` list does it read? Is the price at position 20 used in the score? What is position 20 used for instead?
+**Question 1.** In the step E experiment, `calculate_momentum(prices, 30, 6)` is called. Which two positions does it read? Why is position 30 not one of them, and what is the price at position 30 used for?
 
-**Question 2.** You have $1,000 in cash and hold nothing. A share costs $90. How many shares does `shares_allowed(90, 1000, 1000, 0)` return, and which of the two limits decided it? Now suppose your cash is only $150, but everything you own is still worth $1,000. What does `shares_allowed(90, 150, 1000, 0)` return, and why?
+**Question 2.** You hold nothing and everything is worth $10,500. A share costs $90. What does `shares_allowed(90, 10500, 10500, 0)` return, and which limit decided it? Now your cash is only $1,500, but everything is still worth $10,500. What does `shares_allowed(90, 1500, 10500, 0)` return, and why?
 
-**Question 3.** Today is 3 December 2026. The last three dates in the list are `"2026-10-30"`, `"2026-11-30"` and `"2026-12-02"`. Which date does `find_last_complete_month` choose, and why does it not choose the newest one? What would go wrong if it did?
+**Question 3.** In the "floor + ceiling" version of step D, a share was bought at $100, rose to $160, and is now $150. What does `exit_reason(100, 160, 150)` return, and why? Would the "floor only" version sell it?
 
 <details>
 <summary>Answers (click to open)</summary>
 
-**Answer 1.** It reads positions 19 and 8: `prices[20 - 1] / prices[20 - 12] - 1`. Position 20 is not used in the score, because the most recent month is skipped on purpose (`SKIP_MONTHS = 1`). Position 20 is used in `choose_portfolio` on line 88 as the price to buy at.
+**Answer 1.** It reads positions 29 and 24: `prices[30 - 1] / prices[30 - 6] - 1`. Position 30 is left out on purpose: the most recent month is skipped, and it keeps the backtest fair, because the score must only use earlier months. The price at position 30 is the price the backtest buys and sells at that month.
 
-**Answer 2.** First case: **2 shares**. The 20% limit is $200, and `200 // 90` is 2. The cash limit is $1,000 minus the $100 reserve, which is $900, and `900 // 90` is 10. The function returns the smaller, so the 20% limit decided it. Second case: **0 shares**. The 20% limit still says 2, but the cash you can spend is $150 minus the $100 reserve, which is $50, and `50 // 90` is 0. The cash reserve decided it.
+**Answer 2.** First case: **23 shares**. The 20% limit is $2,100, and `2100 // 90` is 23. The cash limit is $10,500 minus the $1,050 reserve = $9,450, and `9450 // 90` is 105. The smaller wins, so the 20% limit decided it. Second case: **5 shares**. The 20% limit still says 23, but only $1,500 − $1,050 = $450 is above the reserve, and `450 // 90` is 5. The cash reserve decided it.
 
-**Answer 3.** It chooses `"2026-11-30"`. The newest date starts with `"2026-12"`, which is the month we are in now, so that month has not finished and the function returns the position before it (lines 73 to 74). If it used the December date, the bot would treat two days of December as if they were a whole month. The "1 month back" price would then be November instead of October, so the score would cover the wrong months, and the share counts would be worked out from a price that is still changing.
+**Answer 3.** It returns `"TAKE PROFIT"`. The ceiling is 50% above $100, which is $150, and the price is exactly on it. The floor is 15% below $160, which is $136, and $150 is above it, so the trailing stop isn't hit. "Floor only" would **keep** it, because it never looks at the ceiling. This is the whole question step D asks: does selling winners at +50% help, or does it cut them off just as momentum would carry them higher?
 
 </details>
