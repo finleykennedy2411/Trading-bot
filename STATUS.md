@@ -28,6 +28,7 @@ The **momentum bot** is the project now. The crossover bot (`crossover/`) is fin
 - **C** Tests for `policy.py`: `tests/test_policy.py`, 21 tests, all pass. Merged into `main` on 6 Dec.
 - **F** Safe to run on its own: 30-second download timeout, a plain message when a download fails (never showing the API key), exit code 1 on any error (bot and tests), and every error logged with the date and time to `momentum/bot_log.txt` (kept off GitHub). Merged into `main` on 7 Dec.
 - **E** part 1, the honest test on 2014–2020: run on the PC 9 Dec. **6 months chosen** by the rule below. Results below.
+- **E** part 2: 6 months, top 5, run once on the hidden years (Jan 2021 to Nov 2026) on the PC 9 Dec. Results below. **Step E is done.** The bot now uses the 6-month score for this month's picks.
 - **D** Exit rules on weekly prices, 2014–2020: run on the PC 9 Dec. **No exits** chosen by the rule below, so **step H is skipped**. Results below.
 
 ## Step E: decision rule (fixed before seeing the 2014–2020 results)
@@ -82,9 +83,25 @@ All four step E checks passed. Check (d): this month's ranking is unchanged (XOM
 - **Not a decision:** weekly no-exits returned more than the monthly versions. It was not one of the options the step E rule compared, so switching to it now would be choosing after seeing results. Noted as an idea to test properly another time.
 - `SPEC.md` and `CLAUDE.md` still describe the take-profit ceiling and trailing stop as part of the plan. To update later.
 
+**Step E part 2: the hidden years. 6m, top 5, monthly, from $10,500 each time**
+
+|  | 6m, top 5, 2014–2020 | 6m, top 5, 2021–Nov 2026 | Equal-weight 24, 2021+ | S&P 500, 2021+ |
+|---|---|---|---|---|
+| Final value | $51,876 | $27,319 | $26,485 | |
+| Trades / costs | 261 / $918 | 257 / $897 | 24 / $11 | |
+| Annual return | 26.0% | 17.8% | 17.2% | 13.9% |
+| Volatility | 17.0% | 22.4% | 16.1% | 14.9% |
+| Sharpe ratio | 1.45 | **0.84** | 1.07 | 0.95 |
+| Max drawdown | 21.0% | 20.9% | 22.7% | 23.9% |
+
+- **The honest result:** on the hidden years the Sharpe ratio fell from 1.45 to 0.84, the lowest of the three. Momentum made slightly more than doing nothing (17.8% vs 17.2% a year) but with much bigger ups and downs, and $897 of costs against $11.
+- This is what SPEC.md predicted: a setting chosen on one period usually does worse on the next. Showing it is the point of step E.
+- **Not changed because of this result.** Changing a setting now would make 2021 onwards part of the tuning, with no hidden years left to check against.
+- This month's picks on the 6-month score: CVX, XOM, JNJ, KO, PFE.
+
 ## Next (SPEC.md has a prompt for each)
 
-- **E** part 2: run 6 months, top 5, once on 2021 onwards, next to its 2014–2020 scorecard. **In progress** on branch `step-e-part-2`.
+- Update `CODE_REPORT.md` (what `main` runs now), and `SPEC.md` / `CLAUDE.md` (no exits; 6-month score).
 - **G** Live on Trading 212 practice (PC; needs John's account and key)
 - ~~**H** Daily exit check~~ Skipped: step D showed the exits don't help.
 
