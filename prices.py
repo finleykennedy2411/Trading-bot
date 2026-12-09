@@ -28,8 +28,8 @@ def print_download_failure(ticker, reason):
     print("Prices already saved are kept. Run this again later and it will carry on where it stopped.")
 
 
-# Downloads weekly or monthly closing prices (adjusted for stock splits) from Alpha Vantage.
-# Saves them to a file so we don't use up our 25 free calls a day.
+# Downloads weekly or monthly closing prices (adjusted for stock splits and dividends) from Alpha Vantage
+# and saves them to a file, so we don't use up our 25 free calls a day.
 def get_prices(ticker, interval):
     # Pick the right request and the right part of the reply for this interval.
     if interval == "weekly":
