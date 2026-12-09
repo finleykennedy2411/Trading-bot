@@ -1,14 +1,16 @@
 # ============================================================
-#  MOMENTUM BOT  (step 4: ranking and backtest)
+#  MOMENTUM BOT  (ranking, backtests and experiments)
 #
 #  The idea: every month, rank 24 companies by how much their
 #  share price has gone up over the past year, and pick the top 5.
 #
-#  This file downloads the monthly prices, works out a momentum
-#  score for each company, and prints the ranking and this month's
-#  picks. Then it replays every month since 2014 with pretend money
-#  (the backtest) and compares the result with simply buying all 24
-#  and waiting. Chart saved as momentum/momentum_chart.png.
+#  This file downloads the prices, works out a momentum score for
+#  each company, and prints the ranking and this month's picks.
+#  Then it replays 2014 to 2020 with pretend money, twice:
+#    step E: a 6-month score against a 12-month score (monthly prices)
+#    step D: no exits, floor only, floor + ceiling (weekly prices)
+#  Each is compared with buying all 24 and waiting, and with the
+#  S&P 500. Chart saved as momentum/momentum_chart.png.
 #  No real orders are sent.
 # ============================================================
 
