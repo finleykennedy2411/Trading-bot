@@ -1,6 +1,8 @@
 # Momentum Bot — Build Plan
 
-_Updated 3 Dec 2026. The project is now the **momentum bot**. The crossover bot in `crossover/` is finished as v1 (a backtester) and isn't changed any more. Every prompt below is about momentum._
+_Updated 10 Dec 2026. Steps A to F are done. Step E chose a 6-month score; step D showed the exits didn't help, so they are off and step H is skipped. Step G now uses an **Alpaca paper account** instead of Trading 212. The crossover bot in `crossover/` is finished as v1 (a backtester) and isn't changed any more._
+
+_The step prompts below are kept as a record of how each step was asked for. Where a result changed the plan, it says so._
 
 Rules for all code are in `CLAUDE.md`: functions only, `for` loops and `if`s, full-word names, a comment above every function, show changes before applying.
 
@@ -13,6 +15,8 @@ Every month, rank 24 companies by how much they rose from 12 months ago to 1 mon
 `score = price one month ago / price twelve months ago - 1`
 
 Skipping the most recent month is the standard "12-1" version from the research (Jegadeesh & Titman, 1993). It also means the score never uses the current month's price, so buying at the current month's price is fair: no information the bot couldn't have had.
+
+**Changed in step E:** the bot now uses a **6-month** lookback (6-1): `score = price one month ago / price six months ago - 1`. It was chosen on 2014–2020 only, then tested once on the hidden years from 2021. Results are in `STATUS.md`.
 
 **Universe:** `AAPL, MSFT, GOOGL, AMZN, NVDA, META, INTC, VZ, JPM, BAC, GS, JNJ, PFE, UNH, XOM, CVX, WMT, KO, PG, MCD, DIS, NKE, BA, CAT`
 
@@ -29,6 +33,10 @@ Skipping the most recent month is the standard "12-1" version from the research 
 | `TRAILING_STOP_PERCENT` | 15 | Floor: sell at highest price since buying × 0.85 |
 | `MAX_TRADES_PER_RUN` | 10 | One live run never sends more than 10 orders |
 
+**Changed in step D:** the ceiling and floor are still in `policy.py`, but the bot doesn't use them. Neither exit version beat "no exits" by the margin set in advance. Results are in `STATUS.md`.
+
+Because 4 × 20% plus the 10% reserve leaves only about 10% for the fifth pick, the fifth share gets roughly half the money of the others. The backtest sized trades the same way, so live and backtest match.
+
 ---
 
 ## 2. What's done
@@ -37,6 +45,8 @@ Skipping the most recent month is the standard "12-1" version from the research 
 - All 24 companies' monthly prices downloaded.
 - `momentum/momentum_bot.py`: `load_all_prices`, `calculate_momentum`, `rank_shares`, `find_last_complete_month`, `choose_portfolio`, `print_ranking`. Prints this month's top 5.
 - `policy.py`: `shares_allowed`, `take_profit_hit`, `trailing_stop_hit`, `exit_reason` (plus `stop_loss_hit`, used by the crossover).
+- Steps A to F: backtest, scorecard (`stats.py`), policy tests, weekly exit experiment, honest test, safety and logging (`logger.py`). Results and decisions are in `STATUS.md`.
+- Step G code: `broker.py` (Alpaca paper) and `momentum/live_trader.py`. Tested on the PC on 9 Dec: it connected, printed the plan and stopped because the market was closed. The first real run (typing YES) is still to do.
 
 ---
 
@@ -94,21 +104,28 @@ If the second is worse, that's normal, and showing it is the point.
 
 > Make `prices.py` safer for a bot that runs on its own: add a 30-second timeout to the request, catch connection errors and print a clear message instead of crashing, and add a `log(message)` function in a new file `logger.py` that writes the date, time and message to `momentum/bot_log.txt`. Use `log` everywhere the bot currently prints an error. Don't change any results. Show me each change first.
 
-### Step G — Live on Trading 212 practice  (PC; needs John's practice account and API key)
+### Step G — Live on an Alpaca paper account  (PC)
 
-**Before this step:** John opens a Trading 212 account, switches on **Practice** mode, generates an API key with the `orders:execute` permission, and adds `T212_KEY=` and `T212_SECRET=` lines to `.env`. Account holders must be 18+.
+**Why Alpaca:** the Trading 212 API menu wasn't available on the account we could use, so on 9 Dec we moved to Alpaca's **Paper Only** account (pretend money, $100,000 to start), using the **Trading API** (not the Broker API).
 
-**API facts (checked 28 Nov 2026):** the API is in **beta**. Practice URL `https://demo.trading212.com/api/v0`; live is a different host. Auth is HTTP Basic (key as username, secret as password). Market order: `POST /equity/orders/market` with `{"ticker": "AAPL_US_EQ", "quantity": N}`, positive to buy, negative to sell. Not idempotent in beta: the same request twice can place two orders.
+**Before this step:** open the Alpaca paper account, generate a paper API key, and add `ALPACA_KEY=` (the Key ID) and `ALPACA_SECRET=` (the Secret Key) lines to `.env` on the PC. Check Alpaca's terms for any age rule.
 
-> Read step G in SPEC.md. Create `broker.py` in the main folder with four functions wrapping the Trading 212 practice API using `requests` and HTTP Basic auth from `T212_KEY` and `T212_SECRET` in `.env`: `get_cash()`, `get_holdings()` (a dictionary of ticker → quantity, average buy price and current price), `get_instruments()` (maps plain tickers like `AAPL` to Trading 212 tickers like `AAPL_US_EQ`), and `place_market_order(ticker, quantity)`. The base URL is a constant at the top, and the file must refuse to run if it doesn't contain `demo`. Then create `momentum/live_trader.py`: refuse to run if `momentum/live_log.csv` shows a rebalance already done this month; refresh prices; call `choose_portfolio`; get holdings and cash; print the full plan (every sell and buy); wait for me to type YES; do the sells first, then the buys; never more than `MAX_TRADES_PER_RUN` orders; log every order and the reply to `live_log.csv`. Whole shares only. Show me all the code before running anything. The first real run must be with me watching.
+**API facts:** paper URL `https://paper-api.alpaca.markets/v2`; live is a different host. Auth is two headers, `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`. Market order: `POST /orders` with `{"symbol": "AAPL", "qty": "N", "side": "buy" or "sell", "type": "market", "time_in_force": "day"}`. The base URL and the order fields were checked by web search on 9 Dec; the header and reply field names are from memory and were confirmed only by the PC run working.
 
-**Done when:** the practice account holds the 5 picks and `live_log.csv` shows what was sent.
+What was built:
 
-### Step H — Daily exit check  (PC; only if step D showed the exits help)
+- `broker.py`: `get_cash()`, `get_holdings()`, `is_tradable(ticker)`, `is_market_open()`, `place_market_order(ticker, side, quantity)`. The base URL is a constant at the top, and the file refuses to run if it doesn't contain `paper`. Orders are never retried.
+- `momentum/live_trader.py`: refuses to run if `momentum/live_log.csv` shows a rebalance already done this month; ranks on the last complete month; gets holdings and cash; prints the full plan; stops if the market is closed; waits for YES; sells first, then buys; never more than `MAX_TRADES_PER_RUN` orders; logs every order and the reply to `live_log.csv`. Whole shares only. Shares it doesn't recognise are left alone.
+
+**Done when:** the paper account holds the 5 picks and `live_log.csv` shows what was sent. Run it on a weekday between 14:30 and 21:00 UK time, once a month.
+
+### Step H — Daily exit check  (SKIPPED: step D showed the exits didn't help)
+
+_Kept as a record only. Not to be built unless a new test shows the exits help._
 
 > Create `momentum/check_exits.py`. For each holding from `broker.get_holdings()`, update its highest price in `momentum/peaks.json` (ticker → highest price seen), then call `exit_reason(buy_price, highest_price, current_price)`. Print a table of every holding: buy price, highest, current, ceiling, floor and the decision. If any need selling, wait for me to type YES, then sell the whole position, remove it from `peaks.json`, and log the order and the reason to `live_log.csv`. Same safety rules as `live_trader.py`. Show me the code first.
 
-**Then:** once both scripts have run cleanly by hand for two or three months, schedule them with Windows Task Scheduler: `live_trader.py` on the first weekday of each month, `check_exits.py` every weekday at 20:30 UK.
+**Then:** once `live_trader.py` has run cleanly by hand for two or three months, it could be scheduled. It still waits for YES, so a person must be there; scheduling is not planned.
 
 ---
 
@@ -122,13 +139,12 @@ trading-bot/
   policy.py             <- position sizing and exit rules
   stats.py              <- scorecard maths                  (step B)
   logger.py             <- log(message)                     (step F)
-  broker.py             <- Trading 212 practice API only    (step G)
+  broker.py             <- Alpaca paper API only            (step G)
   tests/test_policy.py  <- checks for policy.py             (step C)
   momentum/
     momentum_bot.py     <- ranking + backtest
     live_trader.py      <- monthly rebalance                (step G)
-    check_exits.py      <- daily exit check                 (step H)
-    peaks.json, live_log.csv, bot_log.txt, momentum_chart.png
+    live_log.csv, bot_log.txt, momentum_chart.png
   crossover/            <- v1, finished, not changed
   (run everything from the main trading-bot folder, e.g. python momentum/momentum_bot.py)
 ```
@@ -141,19 +157,21 @@ trading-bot/
 - **Small universe.** Real momentum funds rank hundreds of shares; with 24, one share can swing the result.
 - **Costs are a guess.** 0.1% is plausible for big shares; real costs vary.
 - **Momentum crashes.** After big market falls (2009, spring 2020) the losers rebound hard and momentum can lose a lot quickly.
-- **A practice account isn't real.** It proves the plumbing works, not that the strategy does.
+- **A paper account isn't real.** It proves the plumbing works, not that the strategy does. Paper fills are simulated, so real prices and costs would differ.
+- **The hidden years did worse.** From 2021 the strategy's Sharpe was 0.84, below equal-weight (1.07) and the S&P 500 (0.95). That is the honest result, not a bug.
 
 ---
 
 ## 6. For the CV
 
-> **Cross-Sectional Momentum Trading Bot** — Python, Trading 212 API
-> Built a 12-1 momentum strategy across 24 US equities with a separate risk policy (position caps, cash reserve, trailing stops). Backtested with transaction costs against equal-weight and S&P 500 benchmarks, with Sharpe ratio, drawdown and out-of-sample testing. Rebalances monthly on a brokerage practice account via REST API, with order logging and safety checks.
+> **Cross-Sectional Momentum Trading Bot** — Python, Alpaca API
+> Built a momentum strategy across 24 US equities with a separate risk policy (position caps, cash reserve). Backtested with transaction costs against equal-weight and S&P 500 benchmarks, with Sharpe ratio, drawdown and out-of-sample testing; tested and rejected stop-loss exits that didn't improve results. Rebalances monthly on a brokerage paper account via REST API, with order logging and safety checks.
 
 Questions to be ready for:
 
 - *Why does momentum work?* Nobody is sure. Common explanations: investors react slowly to news, and people pile into recent winners.
 - *Why skip the last month?* Short-term reversal. It also stops the bot using a price it couldn't have known.
 - *Why those 24?* Big, liquid, mixed sectors, and I know picking today's big companies is survivorship bias.
-- *Did the stops help?* Whatever step D showed.
+- *Did the stops help?* No. In step D the floor alone was slightly better (Sharpe 1.47 vs 1.45) but not by the 0.1 margin I set in advance, so I kept no exits.
+- *Why 6 months, not 12?* It scored better on 2014–2020 (Sharpe 1.45 vs 1.24). I chose it before looking at 2021 onwards.
 - *What's wrong with your backtest?* Section 5.

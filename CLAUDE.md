@@ -24,7 +24,7 @@ The plan, with one prompt per step, is in `SPEC.md`. Progress is in `STATUS.md`.
 - Full-word variable names: `short_average`, not `sma`.
 - A one-sentence comment above every function.
 - Only these libraries: `requests`, `python-dotenv`, `matplotlib`, and Python's built-ins.
-- Each file does one job: `prices.py` (data), `policy.py` (risk rules), `stats.py` (maths), `broker.py` (Trading 212 only), `logger.py` (logging). Don't add files beyond the layout in `SPEC.md`.
+- Each file does one job: `prices.py` (data), `policy.py` (risk rules), `stats.py` (maths), `broker.py` (Alpaca paper account only), `logger.py` (logging). Don't add files beyond the layout in `SPEC.md`.
 - Run everything from the main `trading-bot` folder.
 
 ## Fairness in backtests
@@ -36,11 +36,12 @@ The plan, with one prompt per step, is in `SPEC.md`. Progress is in `STATUS.md`.
 
 - API keys live in `.env` and are read with `os.getenv`. Never print them, never put them in code, never suggest committing them.
 - `.env` is in `.gitignore`. Keep it there.
-- Trading 212: practice account only. `broker.py` must refuse to run unless the base URL contains `demo`.
+- Alpaca: paper account only. `broker.py` must refuse to run unless the base URL contains `paper`.
 - Never place an order without printing the plan and waiting for the user to type YES.
 
 ## What the project does
 
-Ranks 24 large US companies every month by 12-1 momentum and holds the top 5, with a separate risk policy
-(position caps, cash reserve, take-profit ceiling, trailing stop). Backtested with costs against benchmarks,
-then run on a Trading 212 practice account. No real money, ever.
+Ranks 24 large US companies every month by 6-1 momentum (6 months chosen in step E) and holds the top 5,
+with a separate risk policy (position caps, cash reserve). The take-profit ceiling and trailing stop were tested
+in step D and are not used, because they didn't help. Backtested with costs against benchmarks,
+then run on an Alpaca paper account. No real money, ever.
