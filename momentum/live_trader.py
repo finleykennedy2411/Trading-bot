@@ -10,6 +10,10 @@
 #  Run from the main trading-bot folder, while the US market is open
 #  (14:30 to 21:00 UK time), once a month:
 #      python momentum/live_trader.py
+#  Or let Windows Task Scheduler run it every weekday with
+#      python momentum/live_trader.py --auto
+#  which sends the orders without asking for YES. Every other safety
+#  check still applies, and it only trades once a month.
 #  No exits: step D showed they didn't help. No real money, ever.
 # ============================================================
 
@@ -29,6 +33,10 @@ from logger import log
 LIVE_LOG_FILE = "momentum/live_log.csv"
 SECONDS_TO_WAIT_AFTER_SELLS = 10    # give the sells time to go through before the cash is checked again
 # ------------------------------
+
+# True when the scheduled task started this file with "--auto" at the end of the command.
+# sys.argv is the list of words typed after "python": ["momentum/live_trader.py", "--auto"].
+AUTO_MODE = "--auto" in sys.argv
 
 
 # Returns True if live_log.csv already has an order from this calendar month.
@@ -64,6 +72,10 @@ def send_order(ticker, side, quantity):
 # Works out the plan, prints it, waits for YES, then sends the sells and the buys.
 def main():
     if already_rebalanced_this_month():
+        if AUTO_MODE:
+            # The normal case on most weekdays: this month's trades are already done.
+            print("Already rebalanced this month. Nothing to do.")
+            return
         log("ERROR: live_log.csv shows orders were already sent this month. Check the Alpaca dashboard; nothing sent.")
         sys.exit(1)
 
@@ -141,11 +153,14 @@ def main():
         print("The US market is closed, so nothing was sent. Run this again between 14:30 and 21:00 UK time.")
         return
 
-    # ---- 6. Wait for YES ----
-    answer = input("Type YES to send these " + str(number_of_orders) + " orders to the PAPER account: ")
-    if answer != "YES":
-        print("Nothing sent.")
-        return
+    # ---- 6. Wait for YES (skipped when the scheduled task runs it with --auto) ----
+    if AUTO_MODE:
+        print("Automatic run: sending these", number_of_orders, "orders to the PAPER account without asking.")
+    else:
+        answer = input("Type YES to send these " + str(number_of_orders) + " orders to the PAPER account: ")
+        if answer != "YES":
+            print("Nothing sent.")
+            return
 
     # ---- 7. Sells first, so the money is there for the buys ----
     for sell in sells:

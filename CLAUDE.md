@@ -37,7 +37,9 @@ The plan, with one prompt per step, is in `SPEC.md`. Progress is in `STATUS.md`.
 - API keys live in `.env` and are read with `os.getenv`. Never print them, never put them in code, never suggest committing them.
 - `.env` is in `.gitignore`. Keep it there.
 - Alpaca: paper account only. `broker.py` must refuse to run unless the base URL contains `paper`.
-- Never place an order without printing the plan and waiting for the user to type YES.
+- Never place an order without printing the plan and waiting for the user to type YES. The one exception is the
+  scheduled run (`run_bot.bat`, which uses `--auto`): it may skip YES, but every other check must stay (paper only,
+  at most `MAX_TRADES_PER_RUN` orders, once a month, market open).
 
 ## What the project does
 

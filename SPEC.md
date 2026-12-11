@@ -125,7 +125,7 @@ _Kept as a record only. Not to be built unless a new test shows the exits help._
 
 > Create `momentum/check_exits.py`. For each holding from `broker.get_holdings()`, update its highest price in `momentum/peaks.json` (ticker → highest price seen), then call `exit_reason(buy_price, highest_price, current_price)`. Print a table of every holding: buy price, highest, current, ceiling, floor and the decision. If any need selling, wait for me to type YES, then sell the whole position, remove it from `peaks.json`, and log the order and the reason to `live_log.csv`. Same safety rules as `live_trader.py`. Show me the code first.
 
-**Then:** once `live_trader.py` has run cleanly by hand for two or three months, it could be scheduled. It still waits for YES, so a person must be there; scheduling is not planned.
+**Scheduling (added 11 Dec):** `run_bot.bat` runs `python momentum/live_trader.py --auto` from Windows Task Scheduler every weekday at 15:00 UK time. `--auto` skips the YES question; every other check stays. On most days it sees this month is already done and stops. The first real trade is done by hand with YES before the schedule is switched on. What each run printed goes to `momentum/auto_run_log.txt`.
 
 ---
 
@@ -140,11 +140,12 @@ trading-bot/
   stats.py              <- scorecard maths                  (step B)
   logger.py             <- log(message)                     (step F)
   broker.py             <- Alpaca paper API only            (step G)
+  run_bot.bat           <- started by Task Scheduler        (step G)
   tests/test_policy.py  <- checks for policy.py             (step C)
   momentum/
     momentum_bot.py     <- ranking + backtest
     live_trader.py      <- monthly rebalance                (step G)
-    live_log.csv, bot_log.txt, momentum_chart.png
+    live_log.csv, auto_run_log.txt, bot_log.txt, momentum_chart.png
   crossover/            <- v1, finished, not changed
   (run everything from the main trading-bot folder, e.g. python momentum/momentum_bot.py)
 ```
